@@ -1,78 +1,106 @@
-# Install on the Debian 13 home server
+# Garmin Data op je Debian 13-server
 
-This setup runs a private, headless systemd job on the Debian 13 server. It opens no network port. The Garmin key, bearer-token cache, and SQLite database live under `/var/lib/garmin-data`, outside this Git repository.
+Deze handleiding zet een privé dashboard aan op je eigen server. Het dashboard vraagt om een gebruikersnaam en wachtwoord, luistert op poort 8097 en bewaart de Garmin-database onder `/var/lib/garmin-data`. Deel deze poort alleen op je vertrouwde thuisnetwerk of via je privé-Tailscale-netwerk; maak hem niet openbaar toegankelijk.
 
-## 1. Install the project
+## 1. Code installeren
 
-Run the following on `debian-server` from an authorized SSH session. The repository is private; use the server's existing approved GitHub access method when cloning. Do not put a GitHub token in a command or shell history.
+Voer dit uit op de server via SSH. Gebruik de bestaande GitHub-toegang van je server om de private repository op te halen.
 
 ```sh
 sudo apt update
 sudo apt install git python3 python3-venv
 sudo git clone https://github.com/DarthKeizer/garmin-data.git /opt/garmin-data-src
+sudo useradd --system --home-dir /var/lib/garmin-data --create-home --shell /usr/sbin/nologin garmin-data
 sudo python3 -m venv /opt/garmin-data-venv
 sudo /opt/garmin-data-venv/bin/pip install -r /opt/garmin-data-src/requirements.txt
 ```
 
-Debian 13 ships a recent Python version suitable for the Garmin client. If the project is already cloned on the server, update it with a fast-forward-only pull before installing its requirements.
+Als `/opt/garmin-data-src` al bestaat, haal dan eerst de nieuwste code op met een fast-forward-only Git-pull. Sla je exports, database en sleutels op in `/var/lib/garmin-data` of daarbuiten, nooit in de Git-map.
 
-## 2. Create a dedicated service account and store the API key
+## 2. Dashboard-login instellen
 
-Create a non-login account and its private credential directory:
+Kies zelf een dashboardgebruikersnaam en een lang, uniek wachtwoord. Dit is een lokale dashboard-login, geen Garmin- of GitHub-wachtwoord.
 
 ```sh
-sudo useradd --system --home-dir /var/lib/garmin-data --create-home --shell /usr/sbin/nologin garmin-data
+sudo install -d -o root -g garmin-data -m 0750 /etc/garmin-data
+sudoedit /etc/garmin-data/dashboard.env
+```
+
+Zet in het bestand twee regels (vervang de voorbeeldwaarden):
+
+```ini
+GARMIN_DASHBOARD_USER=halil
+GARMIN_DASHBOARD_PASSWORD=vervang-door-een-lang-uniek-wachtwoord
+```
+
+Sla het bestand op en beperk de leesrechten:
+
+```sh
+sudo chown root:garmin-data /etc/garmin-data/dashboard.env
+sudo chmod 0640 /etc/garmin-data/dashboard.env
+```
+
+## 3. Dashboard starten
+
+```sh
+sudo install -m 0644 /opt/garmin-data-src/deploy/systemd/garmin-dashboard.service /etc/systemd/system/garmin-dashboard.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now garmin-dashboard.service
+sudo systemctl status garmin-dashboard.service --no-pager
+```
+
+Open op je thuisnetwerk `http://SERVER-IP:8097` of, als Tailscale actief is, `http://TAILSCALE-IP:8097`. Log in met de waarden die je zelf in `dashboard.env` hebt gezet. Stel je firewall zo in dat poort 8097 alleen vanaf je thuisnetwerk en/of Tailscale bereikbaar is. Maak geen router-port-forward naar deze poort.
+
+Log bekijken:
+
+```sh
+sudo journalctl -u garmin-dashboard.service -n 50 --no-pager
+```
+
+## 4. Je Garmin-export importeren
+
+1. Vraag je Garmin Connect-export aan via Garmin Connect en download het ZIP-bestand op je computer.
+2. Open het dashboard en meld je aan.
+3. Kies **Garmin ZIP importeren** en selecteer het ZIP-bestand. ZIP-uploads zijn maximaal 300 MB.
+4. Laat de pagina open terwijl de server de JSON-samenvattingen en FIT-bestanden verwerkt. Daarna vullen de statistieken zich vanzelf.
+
+De importer leest geschikte dagelijkse samenvattingen, slaap, herstel, trainingsmetingen, activiteiten en geselecteerde FIT-waarden. De lijst met beschikbare datasets verschijnt onderaan het dashboard. Accountgegevens en GPS-locaties worden uit de lokale dashboarddatabase gefilterd. De oorspronkelijke ZIP wordt na verwerking verwijderd. De database zelf blijft privé op de server.
+
+Je kunt ook rechtstreeks op de server importeren:
+
+```sh
+sudo -u garmin-data env HOME=/var/lib/garmin-data /opt/garmin-data-venv/bin/python /opt/garmin-data-src/garmin_archive_import.py /pad/naar/garmin-export.zip --db /var/lib/garmin-data/garmin.sqlite3
+```
+
+## 5. Garmin Connect automatisch bijwerken
+
+De Personal API kan nieuwe samenvattingen van Garmin Connect ophalen. Sla de Garmin Personal API-key op de server op, buiten Git:
+
+```sh
 sudo install -d -o garmin-data -g garmin-data -m 0700 /var/lib/garmin-data/.config/garmin
 sudoedit /var/lib/garmin-data/.config/garmin/connect-personal-api-key
 sudo chown garmin-data:garmin-data /var/lib/garmin-data/.config/garmin/connect-personal-api-key
 sudo chmod 0600 /var/lib/garmin-data/.config/garmin/connect-personal-api-key
 ```
 
-Paste the Garmin Personal API key into the editor, save, and exit. The file should contain only the key. It is not stored in GitHub or in this repository. The Garmin client keeps its short-lived bearer-token cache under the same service account's home directory.
-
-## 3. Install and run the systemd job
+Voer de eerste synchronisatie uit:
 
 ```sh
-sudo install -m 0644 /opt/garmin-data-src/deploy/systemd/garmin-sync.service /etc/systemd/system/garmin-sync.service
-sudo install -m 0644 /opt/garmin-data-src/deploy/systemd/garmin-sync.timer /etc/systemd/system/garmin-sync.timer
-sudo systemctl daemon-reload
 sudo systemctl start garmin-sync.service
-sudo systemctl status garmin-sync.service --no-pager
 sudo journalctl -u garmin-sync.service -n 50 --no-pager
 ```
 
-The first run syncs the most recent 30 days. To load an older period, run a one-time backfill (adjust the dates):
+De bestaande `garmin-sync.timer` kan daarna dagelijks nieuwe API-samenvattingen ophalen. De ZIP-import is bedoeld voor historische data en FIT-bestanden; API-sync haalt de Garmin-data op die via de Personal API beschikbaar is. Garmin biedt niet ieder horlogeveld of ieder FIT-detail via de API aan.
+
+## 6. Bijwerken en back-up
+
+Haal nieuwe code op en installeer eventuele bijgewerkte Python-pakketten:
 
 ```sh
-sudo -u garmin-data env HOME=/var/lib/garmin-data /opt/garmin-data-venv/bin/python /opt/garmin-data-src/garmin_sync.py --start-date 2025-01-01 --end-date 2025-12-31 --db /var/lib/garmin-data/garmin.sqlite3
+cd /opt/garmin-data-src
+sudo git pull --ff-only
+sudo /opt/garmin-data-venv/bin/pip install -r requirements.txt
+sudo systemctl restart garmin-dashboard.service
 ```
 
-After the first successful sync, enable the daily timer:
-
-```sh
-sudo systemctl enable --now garmin-sync.timer
-systemctl list-timers garmin-sync.timer
-```
-
-The timer runs daily around 05:15 server time, with up to 15 minutes of randomized delay. It refreshes the latest 30 days each run so recent edits and late-arriving records are picked up. The service logs to the system journal.
-
-## 4. Read the local database
-
-Show activity CSV totals and the date ranges/dates of the latest Garmin API snapshots:
-
-```sh
-sudo -u garmin-data /opt/garmin-data-venv/bin/python /opt/garmin-data-src/garmin_local.py --db /var/lib/garmin-data/garmin.sqlite3 stats
-```
-
-The API responses are retained as JSON snapshots in SQLite. This gives local tools and later analysis access to the downloaded data without making another Garmin request. The current stats command reports which API datasets were synced; derived weekly/monthly/yearly dashboards are a later step.
-
-## 5. Updating the code
-
-Keep the code in `/opt/garmin-data-src` separate from the private data in `/var/lib/garmin-data`. After updating the repository, refresh the dependency environment if `requirements.txt` changed:
-
-```sh
-sudo /opt/garmin-data-venv/bin/pip install -r /opt/garmin-data-src/requirements.txt
-sudo systemctl start garmin-sync.service
-```
-
-Do not commit `/var/lib/garmin-data`, API keys, token-cache files, SQLite databases, or Garmin exports. If the Personal API key expires, create a replacement in Garmin Connect and replace the key file on the server, then run `sudo systemctl start garmin-sync.service`.
+Maak een versleutelde back-up van `/var/lib/garmin-data/garmin.sqlite3` op een plek die jij beheert. Neem de API-key en dashboard-login alleen mee in een veilige wachtwoordkluis of versleutelde back-up. Zet nooit Garmin-exports, databases, tokens of wachtwoorden in GitHub.
