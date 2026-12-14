@@ -20,9 +20,10 @@ The dashboard borrows the idea of pairing daily measures with a history view. It
 1. Compact brand row and ZIP-import action.
 2. Introductory heading and 30/90/365/all time-range controls.
 3. Six KPI cards: activities, running distance, training time, sleep, HRV, and Body Battery.
-4. Sleep/recovery trend chart beside the latest readiness score.
-5. Recent activities table.
-6. Data coverage and short local-privacy note.
+4. A playful weekly movement tracker with user-adjustable active-day goal and a small celebratory badge when reached.
+5. Sleep/recovery trend chart beside the latest readiness score.
+6. Recent activities table.
+7. Data coverage and short local-privacy note.
 
 ## Components and behavior
 
@@ -31,3 +32,4 @@ The dashboard borrows the idea of pairing daily measures with a history view. It
 - Empty states explain that a Garmin ZIP import is needed. Values are not fabricated.
 - The authenticated upload is processed on the server. The importer filters account identifiers and GPS/location fields and removes the uploaded ZIP after processing.
 - The interface is Dutch, uses explicit units, and preserves missing measurements as an em dash rather than showing zero.
+- The weekly goal is optional, editable, and stored only in the user's browser. Progress is positive and flexible: no streak loss, public ranking, pressure notifications, or shame language.
