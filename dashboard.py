@@ -481,6 +481,19 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
         })
     activities.sort(key=lambda activity: activity["date"], reverse=True)
 
+    activity_daily: dict[str, dict[str, Any]] = {}
+    for activity in activities:
+        activity_date = activity["date"]
+        if not activity_date:
+            continue
+        totals = activity_daily.setdefault(activity_date, {
+            "date": activity_date, "activity_count": 0, "running_m": 0.0, "training_seconds": 0.0
+        })
+        totals["activity_count"] += 1
+        totals["training_seconds"] += activity["duration_s"] or 0
+        if "run" in activity["type"].lower() or "lopen" in activity["type"].lower():
+            totals["running_m"] += activity["distance_m"] or 0
+
     by_type: dict[str, int] = {}
     for activity in activities:
         by_type[activity["type"]] = by_type.get(activity["type"], 0) + 1
@@ -528,6 +541,7 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
             "body_battery_date": battery_date,
         },
         "daily": all_days,
+        "activity_daily": [activity_daily[key] for key in sorted(activity_daily)],
         "health_series": health_series,
         "health_intelligence": build_health_intelligence(all_days),
         "long_term_intelligence": build_long_term_intelligence(all_days),
