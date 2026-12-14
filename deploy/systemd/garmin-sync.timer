@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Garmin Personal API sync daily
+
+[Timer]
+OnCalendar=*-*-* 05:15:00
+Persistent=true
+RandomizedDelaySec=15m
+Unit=garmin-sync.service
+
+[Install]
+WantedBy=timers.target
