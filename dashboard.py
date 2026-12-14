@@ -209,7 +209,11 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
                 except (json.JSONDecodeError, TypeError):
                     continue
                 if isinstance(payload, dict):
-                    rows = next((v for v in payload.values() if isinstance(v, list)), [payload])
+                    has_date = any(range_day(payload.get(key)) for key in ("calendarDate", "startTimeLocal", "startTimeGmt", "date", "summaryDate"))
+                    rows = [payload] if has_date else next(
+                        (value for value in payload.values() if isinstance(value, list) and value and isinstance(value[0], dict)),
+                        [payload],
+                    )
                 elif isinstance(payload, list):
                     rows = payload
                 else:
@@ -264,7 +268,7 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
             item["totalSteps"] = item.get("steps") or item.get("stepCount")
         elif api_name == "stress" and item.get("allDayStress") is None:
             item["allDayStress"] = item.get("overallStressLevel") or item.get("averageStressLevel")
-        elif api_name == "body_battery" and item.get("bodyBattery") is None:
+        if api_name in {"body_battery", "daily_summaries"} and item.get("bodyBattery") is None:
             samples = item.get("bodyBatteryValuesArray")
             latest_level = None
             if isinstance(samples, list):
