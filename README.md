@@ -2,6 +2,8 @@
 
 Een privé Garmin-dashboard voor je Debian-server. GitHub bewaart alleen de code en handleidingen; Garmin-exports, meetgegevens, API-sleutel en SQLite-database blijven op je eigen server.
 
+Voor een overdracht of onafhankelijke AI-review: [projectstatus, ontwikkelgeschiedenis en audit-checklist](docs/ai-audit-context.md).
+
 ## Wat je krijgt
 
 - Een lokaal dashboard met activiteiten, slaap, HRV, herstel, dagelijkse metingen en beschikbare trainingsstatistieken.
