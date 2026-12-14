@@ -73,6 +73,23 @@ Je kunt ook rechtstreeks op de server importeren:
 sudo -u garmin-data env HOME=/var/lib/garmin-data /opt/garmin-data-venv/bin/python /opt/garmin-data-src/garmin_archive_import.py /pad/naar/garmin-export.zip --db /var/lib/garmin-data/garmin.sqlite3
 ```
 
+### Dashboardstatistieken en historische ZIP-imports
+
+De periodeknoppen tonen 30 dagen, 90 dagen, 1 jaar of alle beschikbare geschiedenis. Slaap- en HRV-gemiddelden worden over de gekozen periode berekend; het dashboard vermeldt ook hoeveel meetdagen meetellen.
+
+**Gezondheidssignalen** vergelijken de laatste 14 dagen met de 14 dagen ervoor. **Langetermijnsignalen** vergelijken 90 dagen met de 90 dagen ervoor. Een jaar-op-jaarvergelijking verschijnt pas als er minimaal twee jaar historie beschikbaar is en er genoeg meetdagen zijn. Bij weinig gegevens toont het dashboard dat de vergelijking nog niet kan worden gemaakt. Dit zijn persoonlijke trendvergelijkingen, geen medische beoordeling.
+
+Een volgende Garmin ZIP-import voegt records toe aan de bestaande database of werkt overeenkomende records bij. Eerder geïmporteerde historie wordt niet gewist. Upload periodiek een nieuwe export via dezelfde dashboardknop als je recentere of aanvullende historie wilt verwerken. De ruwe ZIP wordt na verwerking verwijderd; de verwerkte records blijven in SQLite staan.
+
+### Waar staan de bestanden op de server?
+
+- `/opt/garmin-data-src` — projectcode, dashboard, scripts en handleidingen.
+- `/opt/garmin-data-venv` — Python-omgeving voor de app en importer.
+- `/var/lib/garmin-data/garmin.sqlite3` — lokale database met geïmporteerde metingen en API-snapshots.
+- `/var/lib/garmin-data/.config/garmin/connect-personal-api-key` — Garmin Personal API-key.
+- `/etc/garmin-data/dashboard.env` — dashboard-logininstellingen.
+- Tijdelijke ZIP-uploadbestanden staan tijdens verwerking in `/var/lib/garmin-data/inbox`; ze worden na afloop verwijderd.
+
 ## 5. Garmin Connect automatisch bijwerken
 
 De Personal API kan nieuwe samenvattingen van Garmin Connect ophalen. Sla de Garmin Personal API-key op de server op, buiten Git:
