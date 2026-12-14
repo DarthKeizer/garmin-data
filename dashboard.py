@@ -188,6 +188,96 @@ def build_health_intelligence(daily: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def build_long_term_intelligence(daily: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compare 90-day and year-over-year personal trends when coverage is sufficient."""
+    if not daily:
+        return {"periods": [], "message": "Nog geen dagelijkse metingen beschikbaar."}
+    try:
+        dated = [(date.fromisoformat(row["date"]), row) for row in daily if row.get("date")]
+    except (KeyError, ValueError):
+        return {"periods": [], "message": "Er zijn nog niet genoeg datumgegevens."}
+    if not dated:
+        return {"periods": [], "message": "Er zijn nog niet genoeg datumgegevens."}
+
+    dated.sort(key=lambda pair: pair[0])
+    latest = dated[-1][0]
+    earliest = dated[0][0]
+    metrics = [
+        ("sleep_hours", "Slaapduur", "uur", 0.35, "absolute"),
+        ("sleep_score", "Slaapscore", "punten", 5.0, "absolute"),
+        ("hrv_weekly", "HRV weekgemiddelde", "ms", 5.0, "percent"),
+        ("resting_hr", "Rusthartslag", "bpm", 2.0, "absolute"),
+        ("steps", "Stappen", "stappen", 10.0, "percent"),
+        ("readiness", "Herstelgereedheid", "punten", 5.0, "absolute"),
+        ("body_battery", "Body Battery", "punten", 10.0, "absolute"),
+        ("vo2_max", "VO₂ max", "punten", 1.0, "absolute"),
+    ]
+    periods: list[dict[str, Any]] = []
+    for window_days, min_samples, label in ((90, 20, "90 dagen"), (365, 90, "1 jaar")):
+        current_start = latest - timedelta(days=window_days - 1)
+        previous_start = latest - timedelta(days=2 * window_days - 1)
+        if earliest > previous_start:
+            needed_days = window_days * 2
+            periods.append({
+                "window_days": window_days,
+                "label": label,
+                "available": False,
+                "message": (
+                    f"Voor {label.lower()} tegenover de periode ervoor is minimaal "
+                    f"{needed_days} dagen historie nodig."
+                ),
+            })
+            continue
+
+        current_days = [row for day_date, row in dated if current_start <= day_date <= latest]
+        previous_days = [row for day_date, row in dated if previous_start <= day_date < current_start]
+        findings: list[dict[str, Any]] = []
+        for field, metric_label, unit, threshold, mode in metrics:
+            current_values = [value for row in current_days if (value := as_number(row.get(field))) is not None]
+            previous_values = [value for row in previous_days if (value := as_number(row.get(field))) is not None]
+            if len(current_values) < min_samples or len(previous_values) < min_samples:
+                continue
+            current_mean = mean(current_values)
+            previous_mean = mean(previous_values)
+            if current_mean is None or previous_mean is None:
+                continue
+            delta = current_mean - previous_mean
+            percent = (delta / abs(previous_mean) * 100) if previous_mean else None
+            magnitude = abs(percent) if mode == "percent" and percent is not None else abs(delta)
+            if magnitude < threshold:
+                continue
+            findings.append({
+                "field": field,
+                "label": metric_label,
+                "unit": unit,
+                "current": current_mean,
+                "previous": previous_mean,
+                "delta": delta,
+                "change_percent": percent,
+                "current_samples": len(current_values),
+                "previous_samples": len(previous_values),
+                "direction": "toegenomen" if delta > 0 else "afgenomen",
+                "magnitude": magnitude / threshold,
+            })
+        findings.sort(key=lambda item: item["magnitude"], reverse=True)
+        periods.append({
+            "window_days": window_days,
+            "label": label,
+            "available": True,
+            "current_from": current_start.isoformat(),
+            "current_to": latest.isoformat(),
+            "previous_from": previous_start.isoformat(),
+            "previous_to": (current_start - timedelta(days=1)).isoformat(),
+            "findings": findings,
+            "message": None if findings else "Geen duidelijke verandering gevonden met genoeg meetdagen.",
+            "minimum_samples": min_samples,
+        })
+    return {
+        "periods": periods,
+        "note": "Langetermijnvergelijking van persoonlijke gegevens, geen diagnose. Voor jaar-op-jaar zijn twee jaar aan historie nodig. Nieuwe ZIP-exports kunnen de beschikbare historie aanvullen.",
+    }
+
+
 def dashboard_data(days: str = "30") -> dict[str, Any]:
     if days not in {"30", "90", "365", "all"}:
         raise HTTPException(status_code=400, detail="Choose 30, 90, 365 or all days.")
@@ -440,6 +530,7 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
         "daily": all_days,
         "health_series": health_series,
         "health_intelligence": build_health_intelligence(all_days),
+        "long_term_intelligence": build_long_term_intelligence(all_days),
         "activities": activities[:30],
         "activity_types": by_type,
         "coverage": {key: len(value) for key, value in records.items()},
