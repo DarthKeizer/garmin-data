@@ -182,7 +182,7 @@ def build_health_intelligence(daily: list[dict[str, Any]]) -> dict[str, Any]:
         "to": latest.isoformat(),
         "current_from": current_start.isoformat(),
         "current_to": latest.isoformat(),
-        "findings": findings[:3],
+        "findings": findings,
         "message": None if findings else "Geen duidelijke verandering gevonden in de meetvelden met genoeg gegevens.",
         "note": "Persoonlijke trendvergelijking, geen diagnose. Een stijging is niet automatisch beter of slechter. Per periode zijn minimaal vijf meetdagen nodig.",
     }
