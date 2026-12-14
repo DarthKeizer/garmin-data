@@ -73,9 +73,11 @@ Je kunt ook rechtstreeks op de server importeren:
 sudo -u garmin-data env HOME=/var/lib/garmin-data /opt/garmin-data-venv/bin/python /opt/garmin-data-src/garmin_archive_import.py /pad/naar/garmin-export.zip --db /var/lib/garmin-data/garmin.sqlite3
 ```
 
-Het nieuwe weekblok **Beweging deze week** toont matige minuten plus tweemaal intensieve minuten, afgezet tegen een algemene WHO-volwassenenreferentie van 150 minuten per week. Zie de [WHO-richtlijn](https://www.who.int/initiatives/behealthy/physical-activity/). Dit is context voor je eigen trend en geen persoonlijk medisch beweegadvies.
+Het weekblok **Beweging deze week** toont intensiteitsequivalenten tegenover een algemene WHO-volwassenenreferentie als die intensiteitsminuten beschikbaar zijn. Als Garmin ze niet aanlevert, toont het blok de werkelijke trainingsduur en activiteiten apart; het doet dan geen alsof die minuten intensief of matig waren. Zie de [WHO-richtlijn](https://www.who.int/initiatives/behealthy/physical-activity/). Dit is context voor je eigen trend en geen persoonlijk medisch beweegadvies.
 
 ### Dashboardstatistieken en historische ZIP-imports
+
+De **Indeling aanpassen**-knop laat je dashboardpanelen en statistiekkaartjes verslepen. Kies **Klaar** om de indeling af te sluiten. De indeling wordt lokaal in die browser opgeslagen; dit verandert de database of andere apparaten niet.
 
 De dashboardpagina opent standaard op **Alles**. Klik op een statistiekvak om de datumreeks te openen met een grafiek en tabel; in dat detailvenster kun je ook 30 dagen, 90 dagen, 1 jaar of alles kiezen. Activiteiten, hardloopafstand en trainingsduur zijn totalen; slaap en HRV zijn gemiddelden van de beschikbare meetdagen; andere vakken tonen vaak de laatste meting. Ontbrekende dagen worden niet verzonnen. De slaapduur gebruikt Garmins totaalduur als die beschikbaar is; anders telt het dashboard diepe, lichte en REM-slaap op. Als je een oude ZIP wilt laten verwerken met het nieuwe totaalduurveld, upload die ZIP opnieuw; de importer werkt records bij en bewaart de overige historie.
 
