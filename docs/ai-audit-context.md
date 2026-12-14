@@ -40,7 +40,6 @@ Long-term comparisons use records supplied to the current dashboard range. Selec
 
 ## Research basis for health-facing features
 
-- The weekly activity reference uses the WHO adult recommendation: 150–300 minutes of moderate activity or 75–150 minutes of vigorous activity (or equivalent) per week. The dashboard calculates a moderate-equivalent value as moderate minutes + 2 × vigorous minutes. This is a reference line, not a personalized prescription: [WHO physical activity guidance](https://www.who.int/initiatives/behealthy/physical-activity/).
 - The sleep view reports observed duration and coverage. AASM/Sleep Research Society consensus says adults aged 18–60 should regularly obtain at least seven hours; this is not used as a pass/fail diagnosis: [AASM/SRS consensus](https://www.aasm.org/resources/pdf/adultsleepdurationconsensus.pdf).
 - HRV is compared with the same person's prior measurements rather than a universal “healthy” number. Consumer-device HRV is context- and device-dependent: [JACC wearable technology review](https://www.jacc.org/doi/10.1016/j.jacc.2023.04.054).
 - Long-term VO₂ max remains a descriptive Garmin estimate. Population evidence supports cardiorespiratory fitness as a useful health marker, but a watch estimate is not a clinical test: [BJSM overview of meta-analyses](https://bjsm.bmj.com/content/58/10/556).
