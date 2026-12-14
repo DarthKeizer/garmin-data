@@ -1,0 +1,15 @@
+# Personal Garmin data and local database
+/data/
+*.fit
+*.fit.gz
+*.tcx
+*.gpx
+*.sqlite
+*.sqlite3
+*.db
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
