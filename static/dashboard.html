@@ -65,8 +65,6 @@ function renderHealthIntelligence(info){
  if(!info){box.innerHTML='<div class="sub">Nog geen vergelijking beschikbaar.</div>';return}
  const findings=info.findings||[];
  if(!findings.length){box.innerHTML=`<div class="sub">${esc(info.message||'Nog geen duidelijke verandering gevonden.')}</div><div class="sub" style="margin-top:8px">${esc(info.note||'Voor een vergelijking zijn voldoende meetdagen nodig.')}</div>`;return}
- const valueText=item=>item.field==='sleep_hours'?durationLabel(item):`${fmt(item, item.field==='steps'?0:1)} ${esc(item.unit||'')}`;
- const cards=findings.map(item=>{const prior=valueText({...item,field:item.field},item.previous);});
  const rendered=findings.map(item=>{const formatValue=n=>item.field==='sleep_hours'?durationLabel(n):`${fmt(n,item.field==='steps'?0:1)} ${esc(item.unit||'')}`;const change=item.field==='sleep_hours'?durationLabel(Math.abs(item.delta)):`${fmt(Math.abs(item.delta),item.field==='steps'?0:1)} ${esc(item.unit||'')}`;return `<article style="padding:14px;border:1px solid #293a40;border-radius:13px;background:#1b282d;display:grid;gap:7px"><strong>${esc(item.label)}</strong><span style="font-size:14px">${formatValue(item.previous)} → ${formatValue(item.current)}</span><span class="sub">${esc(item.direction)} met ${change} tegenover de vorige periode</span><em style="font-style:normal;color:#71817e;font-size:10px">${item.previous_samples} en ${item.current_samples} meetdagen</em></article>`}).join('');
  box.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px">${rendered}</div><div class="sub" style="margin-top:10px">${esc(info.note||'Persoonlijke vergelijking; geen diagnose.')}</div>`;
 }
