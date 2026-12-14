@@ -65,14 +65,33 @@ def sync(start: str, end: str, db_path: Path) -> None:
     # and caches the short-lived bearer token outside this repository.
     with PersonalApiAuthenticator() as authenticator:
         token = authenticator.obtain_token(resolve_api_key())
+
+    def fetch_daily_chunks(client: GarminPersonalApiClient, method: Any) -> list[Any]:
+        # Garmin's steps and stress endpoints reject ranges longer than 28 days.
+        cursor = date.fromisoformat(start)
+        finish = date.fromisoformat(end)
+        combined: list[Any] = []
+        while cursor <= finish:
+            chunk_end = min(cursor + timedelta(days=27), finish)
+            payload = method(cursor.isoformat(), chunk_end.isoformat())
+            if isinstance(payload, list):
+                combined.extend(payload)
+            elif isinstance(payload, dict):
+                rows = next((value for value in payload.values() if isinstance(value, list)), None)
+                combined.extend(rows if rows is not None else [payload])
+            elif payload is not None:
+                combined.append(payload)
+            cursor = chunk_end + timedelta(days=1)
+        return combined
+
     with GarminPersonalApiClient(token.access_token) as client:
         datasets = {
             "activities": fetch_activities(client, start, end),
             "daily_summaries": client.get_daily_summaries(start, end),
             "sleep_summaries": client.get_daily_sleep_summaries(start, end),
-            "steps": client.get_daily_steps(start, end),
+            "steps": fetch_daily_chunks(client, client.get_daily_steps),
             "hrv_summaries": client.get_daily_hrv_summaries(start, end),
-            "stress": client.get_daily_stress(start, end),
+            "stress": fetch_daily_chunks(client, client.get_daily_stress),
             "body_battery": client.get_daily_body_battery(start, end),
             "vo2_max": client.get_daily_vo2_max(start, end),
         }
