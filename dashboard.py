@@ -139,10 +139,12 @@ def build_health_intelligence(daily: list[dict[str, Any]]) -> dict[str, Any]:
     previous_days = [row for row in daily if previous_start <= date.fromisoformat(row["date"]) < current_start]
     metrics = [
         ("sleep_hours", "Slaapduur", "uur", 0.35, "absolute"),
+        ("sleep_score", "Slaapscore", "punten", 5.0, "absolute"),
         ("hrv_weekly", "HRV weekgemiddelde", "ms", 5.0, "percent"),
         ("resting_hr", "Rusthartslag", "bpm", 2.0, "absolute"),
         ("steps", "Stappen", "stappen", 10.0, "percent"),
         ("readiness", "Herstelgereedheid", "punten", 5.0, "absolute"),
+        ("body_battery", "Body Battery", "punten", 10.0, "absolute"),
         ("vo2_max", "VO₂ max", "punten", 1.0, "absolute"),
     ]
     findings: list[dict[str, Any]] = []
