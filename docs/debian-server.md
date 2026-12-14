@@ -50,7 +50,7 @@ sudo systemctl enable --now garmin-dashboard.service
 sudo systemctl status garmin-dashboard.service --no-pager
 ```
 
-Open op je thuisnetwerk `http://SERVER-IP:8097` of, als Tailscale actief is, `http://TAILSCALE-IP:8097`. Log in met de waarden die je zelf in `dashboard.env` hebt gezet. Stel je firewall zo in dat poort 8097 alleen vanaf je thuisnetwerk en/of Tailscale bereikbaar is. Maak geen router-port-forward naar deze poort.
+Open op je thuisnetwerk `http://SERVER-IP:8097` of, als Tailscale actief is, `http://TAILSCALE-IP:8097`. Je ziet een gewone inlogpagina; log in met de waarden die je zelf in `dashboard.env` hebt gezet. De sessie blijft 14 dagen actief op dit apparaat. Gebruik **Uitloggen** om haar eerder te beëindigen. Stel je firewall zo in dat poort 8097 alleen vanaf je thuisnetwerk en/of Tailscale bereikbaar is. Maak geen router-port-forward naar deze poort.
 
 Log bekijken:
 
@@ -65,7 +65,7 @@ sudo journalctl -u garmin-dashboard.service -n 50 --no-pager
 3. Kies **Garmin ZIP importeren** en selecteer het ZIP-bestand. ZIP-uploads zijn maximaal 300 MB.
 4. Laat de pagina open terwijl de server de JSON-samenvattingen en FIT-bestanden verwerkt. Daarna vullen de statistieken zich vanzelf.
 
-De importer leest geschikte dagelijkse samenvattingen, slaap, herstel, trainingsmetingen, activiteiten en geselecteerde FIT-waarden. De lijst met beschikbare datasets verschijnt onderaan het dashboard. Accountgegevens en GPS-locaties worden uit de lokale dashboarddatabase gefilterd. De oorspronkelijke ZIP wordt na verwerking verwijderd. De database zelf blijft privé op de server.
+De importer leest geschikte dagelijkse samenvattingen, slaap, herstel, trainingsmetingen, activiteiten en geselecteerde FIT-waarden. Het dashboard toont beschikbare kaarten voor dagelijkse activiteit, slaap, herstel/HRV, Body Battery, training en conditie, plus activiteiten en datadekking. Welke metingen zichtbaar zijn hangt af van wat Garmin in de export heeft opgenomen. De lijst met beschikbare datasets verschijnt onderaan het dashboard. Accountgegevens en GPS-locaties worden uit de lokale dashboarddatabase gefilterd. De oorspronkelijke ZIP wordt na verwerking verwijderd. De database zelf blijft privé op de server.
 
 Je kunt ook rechtstreeks op de server importeren:
 
@@ -92,10 +92,13 @@ sudo install -m 0644 /opt/garmin-data-src/deploy/systemd/garmin-sync.timer /etc/
 sudo systemctl daemon-reload
 ```
 
+De stappen- en stress-endpoints van Garmin accepteren maximaal 28 dagen per aanvraag. De sync haalt langere periodes in meerdere stukken op.
+
 Voer de eerste synchronisatie uit:
 
 ```sh
 sudo systemctl start garmin-sync.service
+sudo systemctl status garmin-sync.service --no-pager
 sudo journalctl -u garmin-sync.service -n 50 --no-pager
 ```
 
