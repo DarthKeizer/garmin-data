@@ -1,0 +1,20 @@
+[Unit]
+Description=Sync Garmin Personal API data to the local database
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=garmin-data
+Group=garmin-data
+WorkingDirectory=/opt/garmin-data-src
+Environment=HOME=/var/lib/garmin-data
+UMask=0077
+StateDirectory=garmin-data
+StateDirectoryMode=0700
+ExecStart=/opt/garmin-data-venv/bin/python /opt/garmin-data-src/garmin_sync.py --db /var/lib/garmin-data/garmin.sqlite3
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
