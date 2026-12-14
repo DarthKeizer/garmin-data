@@ -1,1 +1,5 @@
 garmin-connect-personal-api-python
+garmin-fit-sdk
+fastapi
+uvicorn[standard]
+python-multipart
