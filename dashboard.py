@@ -124,6 +124,68 @@ def mean(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
 
+def build_health_intelligence(daily: list[dict[str, Any]]) -> dict[str, Any]:
+    """Describe recent personal trends without diagnosing or inventing a health score."""
+    if not daily:
+        return {"window_days": 14, "findings": [], "message": "Nog geen dagelijkse metingen beschikbaar."}
+    try:
+        latest = date.fromisoformat(daily[-1]["date"])
+    except (KeyError, ValueError):
+        return {"window_days": 14, "findings": [], "message": "Er zijn nog niet genoeg datumgegevens."}
+
+    current_start = latest - timedelta(days=13)
+    previous_start = latest - timedelta(days=27)
+    current_days = [row for row in daily if current_start <= date.fromisoformat(row["date"]) <= latest]
+    previous_days = [row for row in daily if previous_start <= date.fromisoformat(row["date"]) < current_start]
+    metrics = [
+        ("sleep_hours", "Slaapduur", "uur", 0.35, "absolute"),
+        ("hrv_weekly", "HRV weekgemiddelde", "ms", 5.0, "percent"),
+        ("resting_hr", "Rusthartslag", "bpm", 2.0, "absolute"),
+        ("steps", "Stappen", "stappen", 10.0, "percent"),
+        ("readiness", "Herstelgereedheid", "punten", 5.0, "absolute"),
+        ("vo2_max", "VO₂ max", "punten", 1.0, "absolute"),
+    ]
+    findings: list[dict[str, Any]] = []
+    for field, label, unit, threshold, mode in metrics:
+        current_values = [value for row in current_days if (value := as_number(row.get(field))) is not None]
+        previous_values = [value for row in previous_days if (value := as_number(row.get(field))) is not None]
+        if len(current_values) < 5 or len(previous_values) < 5:
+            continue
+        current_mean = mean(current_values)
+        previous_mean = mean(previous_values)
+        if current_mean is None or previous_mean is None:
+            continue
+        delta = current_mean - previous_mean
+        percent = (delta / abs(previous_mean) * 100) if previous_mean else None
+        magnitude = abs(percent) if mode == "percent" and percent is not None else abs(delta)
+        if magnitude < threshold:
+            continue
+        findings.append({
+            "field": field,
+            "label": label,
+            "unit": unit,
+            "current": current_mean,
+            "previous": previous_mean,
+            "delta": delta,
+            "change_percent": percent,
+            "current_samples": len(current_values),
+            "previous_samples": len(previous_values),
+            "direction": "toegenomen" if delta > 0 else "afgenomen",
+            "magnitude": magnitude / threshold,
+        })
+    findings.sort(key=lambda item: item["magnitude"], reverse=True)
+    return {
+        "window_days": 14,
+        "from": previous_start.isoformat(),
+        "to": latest.isoformat(),
+        "current_from": current_start.isoformat(),
+        "current_to": latest.isoformat(),
+        "findings": findings[:3],
+        "message": None if findings else "Geen duidelijke verandering gevonden in de meetvelden met genoeg gegevens.",
+        "note": "Persoonlijke trendvergelijking, geen diagnose. Per periode zijn minimaal vijf meetdagen nodig.",
+    }
+
+
 def dashboard_data(days: str = "30") -> dict[str, Any]:
     if days not in {"30", "90", "365", "all"}:
         raise HTTPException(status_code=400, detail="Choose 30, 90, 365 or all days.")
@@ -368,6 +430,7 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
         },
         "daily": all_days,
         "health_series": health_series,
+        "health_intelligence": build_health_intelligence(all_days),
         "activities": activities[:30],
         "activity_types": by_type,
         "coverage": {key: len(value) for key, value in records.items()},
