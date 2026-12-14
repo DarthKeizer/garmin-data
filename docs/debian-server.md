@@ -73,8 +73,6 @@ Je kunt ook rechtstreeks op de server importeren:
 sudo -u garmin-data env HOME=/var/lib/garmin-data /opt/garmin-data-venv/bin/python /opt/garmin-data-src/garmin_archive_import.py /pad/naar/garmin-export.zip --db /var/lib/garmin-data/garmin.sqlite3
 ```
 
-Het weekblok **Beweging deze week** toont intensiteitsequivalenten tegenover een algemene WHO-volwassenenreferentie als die intensiteitsminuten beschikbaar zijn. Als Garmin ze niet aanlevert, toont het blok de werkelijke trainingsduur en activiteiten apart; het doet dan geen alsof die minuten intensief of matig waren. Zie de [WHO-richtlijn](https://www.who.int/initiatives/behealthy/physical-activity/). Dit is context voor je eigen trend en geen persoonlijk medisch beweegadvies.
-
 ### Dashboardstatistieken en historische ZIP-imports
 
 De **Indeling aanpassen**-knop laat je dashboardpanelen en statistiekkaartjes verslepen. Kies **Klaar** om de indeling af te sluiten. De indeling wordt lokaal in die browser opgeslagen; dit verandert de database of andere apparaten niet.
