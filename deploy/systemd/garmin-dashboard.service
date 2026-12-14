@@ -1,0 +1,28 @@
+[Unit]
+Description=Private Garmin Data dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=garmin-data
+Group=garmin-data
+WorkingDirectory=/opt/garmin-data-src
+Environment=HOME=/var/lib/garmin-data
+Environment=GARMIN_DB_PATH=/var/lib/garmin-data/garmin.sqlite3
+Environment=GARMIN_DATA_DIR=/var/lib/garmin-data
+EnvironmentFile=/etc/garmin-data/dashboard.env
+UMask=0077
+StateDirectory=garmin-data
+StateDirectoryMode=0700
+ExecStart=/opt/garmin-data-venv/bin/uvicorn dashboard:app --host 0.0.0.0 --port 8097 --workers 1
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/garmin-data
+
+[Install]
+WantedBy=multi-user.target
