@@ -203,7 +203,18 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
         elif api_name == "stress" and item.get("allDayStress") is None:
             item["allDayStress"] = item.get("overallStressLevel") or item.get("averageStressLevel")
         elif api_name == "body_battery" and item.get("bodyBattery") is None:
-            item["bodyBattery"] = item.get("charged") or item.get("bodyBatteryMostRecentValue")
+            samples = item.get("bodyBatteryValuesArray")
+            latest_level = None
+            if isinstance(samples, list):
+                latest_level = next(
+                    (value for sample in reversed(samples)
+                     if isinstance(sample, (list, tuple)) and len(sample) > 1
+                     if (value := as_number(sample[1])) is not None),
+                    None,
+                )
+            item["bodyBattery"] = latest_level
+            if item["bodyBattery"] is None:
+                item["bodyBattery"] = as_number(item.get("bodyBatteryMostRecentValue"))
         elif api_name == "hrv_summaries" and item.get("hrvWeeklyAverage") is None:
             item["hrvWeeklyAverage"] = item.get("weeklyAverage") or item.get("lastNightAvg")
         unique_id = str(item.get("activityId") or item.get("calendarDate") or item.get("date") or json.dumps(item, sort_keys=True, default=str))
