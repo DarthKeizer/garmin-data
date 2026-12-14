@@ -10,6 +10,7 @@ import sys
 from datetime import date, timedelta, datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from garmin_personal_api import GarminPersonalApiClient, PersonalApiAuthenticator, resolve_api_key
 
@@ -114,8 +115,16 @@ def main() -> int:
         print(f"Sync failed: {error}", file=sys.stderr)
         return 1
     except Exception as error:
-        # Do not print request headers or credential values in a failed sync.
-        print(f"Garmin API request failed ({type(error).__name__}). Check the key and server connectivity.", file=sys.stderr)
+        # Report only safe HTTP metadata. Never print headers, response bodies, or credentials.
+        status = getattr(error, "status_code", None)
+        method = getattr(error, "method", None)
+        request_url = getattr(error, "url", "")
+        path = urlsplit(request_url).path if isinstance(request_url, str) else ""
+        if status is not None:
+            request = " ".join(part for part in (str(method) if method else "", path) if part)
+            print(f"Garmin API request failed: HTTP {status} {request}. Response and credentials omitted.", file=sys.stderr)
+        else:
+            print(f"Garmin API request failed ({type(error).__name__}). Check server connectivity.", file=sys.stderr)
         return 1
     return 0
 
