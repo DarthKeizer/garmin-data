@@ -128,6 +128,15 @@ sudo systemctl enable --now garmin-sync.timer
 systemctl list-timers garmin-sync.timer
 ```
 
+De standaard dagelijkse sync haalt activiteiten uit de ingestelde recente periode. Wil je oudere activiteiten ophalen zonder alle andere API-datasets opnieuw te laden, gebruik dan de activity-only optie. Kies als startdatum een datum die bij je Garmin-historie past:
+
+```sh
+sudo -u garmin-data env HOME=/var/lib/garmin-data PYTHONPATH=/opt/garmin-data-src /opt/garmin-data-venv/bin/python /opt/garmin-data-src/garmin_sync.py --activities-only --start-date 2025-01-01 --end-date "$(date +%F)" --db /var/lib/garmin-data/garmin.sqlite3
+sudo systemctl restart garmin-dashboard.service
+```
+
+De activiteitssynchronisatie haalt pagina voor pagina op. De datum in dit voorbeeld is een voorbeeld; pas die aan als je Garmin-geschiedenis eerder begint.
+
 De timer haalt dagelijks nieuwe API-samenvattingen op; het dashboard leest die lokale snapshots ook in. De ZIP-import is bedoeld voor historische data en FIT-bestanden; API-sync haalt de Garmin-data op die via de Personal API beschikbaar is. Garmin biedt niet ieder horlogeveld of ieder FIT-detail via de API aan.
 
 ## 6. Bijwerken en back-up
