@@ -375,7 +375,7 @@ def run_import(job_id: str, upload_path: Path) -> None:
 
 
 @app.get("/", response_class=HTMLResponse)
-def home(request: Request) -> HTMLResponse | RedirectResponse:
+def home(request: Request):
     try:
         require_auth(request)
     except HTTPException:
@@ -388,7 +388,7 @@ def home(request: Request) -> HTMLResponse | RedirectResponse:
 
 
 @app.get("/login", response_class=HTMLResponse)
-def login_page(request: Request) -> HTMLResponse | RedirectResponse:
+def login_page(request: Request):
     try:
         require_auth(request)
         return RedirectResponse("/", status_code=303)
