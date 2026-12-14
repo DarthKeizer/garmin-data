@@ -278,6 +278,58 @@ def build_long_term_intelligence(daily: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+
+def build_activity_guidance(daily: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize weekly moderate/vigorous intensity minutes with explicit coverage."""
+    dated: list[tuple[date, dict[str, Any]]] = []
+    for row in daily:
+        try:
+            dated.append((date.fromisoformat(row["date"]), row))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not dated:
+        return {
+            "weeks": [],
+            "current_week": None,
+            "guideline_moderate_minutes": 150,
+            "guideline_vigorous_minutes": 75,
+            "message": "Nog geen dagelijkse intensiteitsminuten beschikbaar.",
+        }
+
+    latest = max(day_date for day_date, _ in dated)
+    groups: dict[str, dict[str, Any]] = {}
+    for day_date, row in dated:
+        moderate = as_number(row.get("moderate_minutes"))
+        vigorous = as_number(row.get("vigorous_minutes"))
+        if moderate is None and vigorous is None:
+            continue
+        week_start = (day_date - timedelta(days=day_date.weekday())).isoformat()
+        week = groups.setdefault(week_start, {
+            "week_start": week_start, "moderate_minutes": 0.0, "vigorous_minutes": 0.0,
+            "equivalent_moderate_minutes": 0.0, "measured_days": 0,
+        })
+        moderate_value = moderate or 0.0
+        vigorous_value = vigorous or 0.0
+        week["moderate_minutes"] += moderate_value
+        week["vigorous_minutes"] += vigorous_value
+        week["equivalent_moderate_minutes"] += moderate_value + 2 * vigorous_value
+        week["measured_days"] += 1
+
+    weeks = [groups[key] for key in sorted(groups)]
+    current_week_start = (latest - timedelta(days=latest.weekday())).isoformat()
+    current_week = next((week for week in weeks if week["week_start"] == current_week_start), None)
+    if current_week is not None:
+        current_week["through_date"] = latest.isoformat()
+        current_week["elapsed_days"] = latest.weekday() + 1
+    return {
+        "weeks": weeks[-52:],
+        "current_week": current_week,
+        "guideline_moderate_minutes": 150,
+        "guideline_vigorous_minutes": 75,
+        "message": None if current_week else "Voor deze week zijn nog geen intensiteitsminuten aangeleverd.",
+        "note": "Volwassenenrichtlijn als referentie; matige minuten + 2× intensieve minuten. Horlogedata is een schatting en geen medische beoordeling.",
+    }
+
 def dashboard_data(days: str = "30") -> dict[str, Any]:
     if days not in {"30", "90", "365", "all"}:
         raise HTTPException(status_code=400, detail="Choose 30, 90, 365 or all days.")
@@ -554,6 +606,7 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
         "health_series": health_series,
         "health_intelligence": build_health_intelligence(all_days),
         "long_term_intelligence": build_long_term_intelligence(all_days),
+        "activity_guidance": build_activity_guidance(all_days),
         "activities": activities[:30],
         "activity_types": by_type,
         "coverage": {key: len(value) for key, value in records.items()},
