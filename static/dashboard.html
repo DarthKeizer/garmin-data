@@ -108,11 +108,8 @@ function renderLongTermIntelligence(info){
 }
 function renderActivityGuidance(info){
  const summary=$('activityGuidanceSummary'),chart=$('activityGuidanceChart'),rows=$('activityGuidanceRows');
- const current=info?.current_week;
- const progress=$('activityGuidanceProgress');
- const headings=[
-  $('guidanceCol1'),$('guidanceCol2'),$('guidanceCol3'),$('guidanceCol4')
- ];
+ const current=info?.current_week,progress=$('activityGuidanceProgress');
+ const headings=[$('guidanceCol1'),$('guidanceCol2'),$('guidanceCol3'),$('guidanceCol4')];
  if(!current){
   summary.textContent=info?.message||'Nog geen weekgegevens beschikbaar.';
   progress.style.width='0%';progress.parentElement.classList.add('hidden');
@@ -120,20 +117,18 @@ function renderActivityGuidance(info){
   rows.innerHTML='<tr><td colspan="5" class="sub">Geen weekgegevens beschikbaar.</td></tr>';
   return;
  }
- const intensity=Boolean(info.intensity_available);
- const weeks=(info.weeks||[]).slice(-12);
- let metricKey,goal,label,sourceLabel;
+ const intensity=Boolean(info.intensity_available),weeks=(info.weeks||[]).slice(-12);
+ let metricKey,goal=info.guideline_moderate_minutes||150;
  if(intensity){
-  metricKey='equivalent_moderate_minutes';goal=info.guideline_moderate_minutes||150;
-  label='min matig-equivalent';sourceLabel='WHO-referentie';
-  summary.innerHTML=`<strong style="font-size:22px;color:var(--text)">${fmt(current[metricKey])} min</strong> van ${fmt(goal)} min matig-equivalent deze week`;
+  metricKey='equivalent_moderate_minutes';
+  summary.innerHTML=`<strong style="font-size:22px;color:var(--text)">${fmt(current[metricKey])} min</strong> matig-equivalent deze week · richtlijn ${fmt(goal)} min`;
   progress.parentElement.classList.remove('hidden');
   progress.style.width=`${Math.min(100,(current[metricKey]||0)/goal*100)}%`;
   $('activityGuidanceNote').textContent=`${fmt(current.moderate_minutes)} min matig + 2 × ${fmt(current.vigorous_minutes)} min intensief · ${current.intensity_days} meetdagen · gegevens t/m ${esc(current.through_date||'')}`;
   headings[0].textContent='Matig';headings[1].textContent='Intensief';headings[2].textContent='Equivalent matig';headings[3].textContent='Meetdagen';
  }else{
-  metricKey='training_minutes';label='min activiteitstijd';sourceLabel='Activiteitstijd';
-  summary.innerHTML=`<strong style="font-size:22px;color:var(--text)">${fmt(current.training_minutes)} min</strong> training deze week · ${fmt(current.activity_count)} activiteiten`;
+  metricKey='training_minutes';
+  summary.innerHTML=`<strong style="font-size:22px;color:var(--text)">${fmt(current.training_minutes,1)} min</strong> training deze week · ${fmt(current.activity_count)} activiteiten`;
   progress.parentElement.classList.add('hidden');
   $('activityGuidanceNote').textContent=`Hardlopen ${fmt(current.running_km,1)} km · ${current.activity_days} actieve dagen · gegevens t/m ${esc(current.through_date||'')} · Garmin gaf geen intensiteitsminuten, dus dit is geen WHO-intensiteitsscore.`;
   headings[0].textContent='Activiteiten';headings[1].textContent='Training';headings[2].textContent='Hardlopen';headings[3].textContent='Actieve dagen';
@@ -142,19 +137,28 @@ function renderActivityGuidance(info){
   chart.innerHTML='';rows.innerHTML='<tr><td colspan="5" class="sub">Geen weekgegevens beschikbaar.</td></tr>';return;
  }
  const valueFor=week=>Number(week[metricKey]||0);
- const max=Math.max(1,...weeks.map(valueFor),...(intensity?[goal*1.1]:[]));
- const w=780,h=205,p={l:18,r:14,t:18,b:28},scale=max,slot=(w-p.l-p.r)/weeks.length,bar=Math.min(34,slot*.58);
- const targetY=intensity?p.t+(h-p.t-p.b)*(1-goal/scale):null;
+ const peak=Math.max(0,...weeks.map(valueFor));
+ const tickStep=intensity?50:Math.max(10,Math.ceil(Math.max(peak,40)/4/10)*10);
+ const scale=Math.max(intensity?300:40,Math.ceil(Math.max(peak,1)/tickStep)*tickStep);
+ const w=780,h=250,p={l:58,r:16,t:26,b:34},innerH=h-p.t-p.b,slot=(w-p.l-p.r)/weeks.length,bar=Math.min(34,slot*.58);
+ const ticks=[];
+ for(let value=0;value<=scale;value+=tickStep){
+  const y=p.t+innerH*(1-value/scale);
+  ticks.push(`<line x1="${p.l}" y1="${y}" x2="${w-p.r}" y2="${y}" stroke="#26343a"/><text x="${p.l-8}" y="${y+3}" text-anchor="end">${fmt(value)}</text>`);
+ }
+ const targetY=intensity?p.t+innerH*(1-goal/scale):null;
  const bars=weeks.map((week,index)=>{
-  const value=valueFor(week),x=p.l+index*slot+(slot-bar)/2,bh=(h-p.t-p.b)*value/scale,y=p.t+(h-p.t-p.b)-bh,labelDate=dateLabel(week.week_start);
-  const title=intensity?`${labelDate}: ${fmt(value)} min matig-equivalent`:`${labelDate}: ${fmt(value)} min activiteitstijd`;
-  return `<rect x="${x}" y="${y}" width="${bar}" height="${Math.max(0,bh)}" rx="4" fill="${intensity&&value>=goal?'#49c996':'#55786d'}"><title>${title}</title></rect><text x="${x+bar/2}" y="${h-7}" text-anchor="middle">${labelDate}</text>`;
+  const value=valueFor(week),x=p.l+index*slot+(slot-bar)/2,bh=innerH*value/scale,y=p.t+innerH-bh,labelDate=dateLabel(week.week_start);
+  const number=fmt(value,Number.isInteger(value)?0:1);
+  const title=intensity?`${labelDate}: ${number} minuten matig-equivalent`:`${labelDate}: ${number} minuten activiteitstijd`;
+  const valueLabel=number;
+  return `<rect x="${x}" y="${y}" width="${bar}" height="${Math.max(0,bh)}" rx="4" fill="${intensity&&value>=goal?'#49c996':'#55786d'}"><title>${title}</title></rect><text x="${x+bar/2}" y="${Math.max(12,y-5)}" text-anchor="middle">${valueLabel}</text><text x="${x+bar/2}" y="${h-8}" text-anchor="middle">${labelDate}</text>`;
  }).join('');
- const targetLine=intensity?`<line x1="${p.l}" y1="${targetY}" x2="${w-p.r}" y2="${targetY}" stroke="#f0bb70" stroke-dasharray="5 5"/><text x="${w-p.r}" y="${Math.max(11,targetY-5)}" text-anchor="end">150 min</text>`:'';
- chart.innerHTML=`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${targetLine}${bars}</svg>`;
+ const targetLine=intensity?`<line x1="${p.l}" y1="${targetY}" x2="${w-p.r}" y2="${targetY}" stroke="#f0bb70" stroke-dasharray="5 5"/><text x="${w-p.r}" y="${Math.max(12,targetY-5)}" text-anchor="end">richtlijn ${fmt(goal)} min</text>`:'';
+ chart.innerHTML=`<div class="sub">Minuten per week${intensity?' · matig-equivalent':''}</div><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${ticks.join('')}${targetLine}${bars}</svg>`;
  rows.innerHTML=weeks.slice().reverse().map(week=>intensity
   ?`<tr><td>${esc(week.week_start)}</td><td>${fmt(week.moderate_minutes)} min</td><td>${fmt(week.vigorous_minutes)} min</td><td>${fmt(week.equivalent_moderate_minutes)} min</td><td>${fmt(week.intensity_days)}</td></tr>`
-  :`<tr><td>${esc(week.week_start)}</td><td>${fmt(week.activity_count)}</td><td>${fmt(week.training_minutes)} min</td><td>${fmt(week.running_km,1)} km</td><td>${fmt(week.activity_days)}</td></tr>`).join('');
+  :`<tr><td>${esc(week.week_start)}</td><td>${fmt(week.activity_count)}</td><td>${fmt(week.training_minutes,1)} min</td><td>${fmt(week.running_km,1)} km</td><td>${fmt(week.activity_days)}</td></tr>`).join('');
 }
 function render(data){renderWeek(data.activities||[]);if(data.available)renderActivityGuidance(data.activity_guidance);if(!data.available){showNotice(data.message||'Nog geen Garmin-data gevonden. Importeer hierboven je Garmin Connect ZIP.');return}
  const k=data.kpis;$('notice').className='notice';$('syncLabel').textContent=data.range?.to?`Data t/m ${data.range.to}`:'Lokale gegevens';$('kActivities').textContent=fmt(k.activities);$('kRun').innerHTML=`${fmt(k.running_km,1)}<span class="kpi-unit">km</span>`;$('kTraining').innerHTML=`${fmt(k.training_hours,1)}<span class="kpi-unit">uur</span>`;$('kSleep').textContent=durationLabel(k.avg_sleep_hours);const periodLabel=selectedDays==='all'?'alle beschikbare dagen':`${selectedDays} dagen`;$('kSleepNote').textContent=`${k.sleep_days} nachten · ${periodLabel}`;$('kHrv').innerHTML=`${fmt(k.avg_hrv)}<span class="kpi-unit">ms</span>`;$('kHrvNote').textContent=`${k.hrv_days} meetdagen · ${periodLabel}`;$('kBattery').innerHTML=`${fmt(k.body_battery)}<span class="kpi-unit">/ 100</span>`;$('kBatteryNote').textContent=k.body_battery_date?`Laatste meting ${dateLabel(k.body_battery_date)}`:'Geen meting beschikbaar';$('metaBattery').textContent=k.body_battery==null?'—':fmt(k.body_battery)+' / 100';$('kSteps').textContent=k.steps==null?'—':fmt(k.steps);$('stepsLabel').textContent=k.steps_date?`Stappen · ${dateLabel(k.steps_date)}`:'Stappen · geen meting';
