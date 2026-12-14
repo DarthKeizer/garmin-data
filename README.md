@@ -66,6 +66,10 @@ Back up this data securely on your own server. Do not put Garmin exports, databa
 
 This first version imports activity summary CSV files. It does not connect to Garmin Connect or automatically read a watch. To add new data, export it from Garmin Connect and run the import command. FIT files, health metrics, sleep, and automated syncing can be added after we inspect an example export and decide which statistics you want.
 
+## Run on your Debian 13 server
+
+Server setup, a dedicated systemd service account, private key storage, and a daily systemd timer are documented in [docs/debian-server.md](docs/debian-server.md). The scheduled service has no network listener; the database and credentials stay under `/var/lib/garmin-data` on the server.
+
 ## Git setup
 
 Clone this private repository on your server, then update it when the project code changes:
