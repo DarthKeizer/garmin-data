@@ -204,7 +204,7 @@ function renderMetricDetail(metric,data,days){
  }
  $('metricSummary').innerHTML=summary||'<span class="sub">Geen metingen voor deze periode.</span>';
  $('metricRows').innerHTML=rows.length?rows.slice().reverse().map(row=>`<tr><td>${esc(row.date)}</td><td>${detailValue(metric,row.value)}</td></tr>`).join(''):'<tr><td colspan="2" class="sub">Geen metingen voor deze periode.</td></tr>';
- if(numeric.length<2){$('metricChart').innerHTML='<div class="chart-empty">Nog niet genoeg meetpunten voor een grafiek.</div>';return}
+ if(numeric.length<2){$('metricChart').innerHTML='<div class="chart-empty">'+(rows.length&&!numeric.length?'Dit is een statuswaarde, geen numerieke meting.':'Nog niet genoeg meetpunten voor een grafiek.')+'</div>';return}
  const w=800,h=230,p={l:42,r:14,t:18,b:30},min=Math.min(...numeric.map(row=>row.value)),max=Math.max(...numeric.map(row=>row.value)),span=max-min||1;
  const x=i=>p.l+i*(w-p.l-p.r)/Math.max(1,rows.length-1),y=v=>p.t+(h-p.t-p.b)-(v-min)/span*(h-p.t-p.b);
  const path=rows.map((row,i)=>typeof row.value==='number'?`${i?'L':'M'}${x(i).toFixed(1)},${y(row.value).toFixed(1)}`:'' ).filter(Boolean).join(' ');
