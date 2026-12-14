@@ -25,7 +25,7 @@ The normal API sync currently fetches eight dataset groups; it does not mean eve
 - Period filters for 30 days, 90 days, 1 year, and all stored history. The overview defaults to all stored history.
 - Metric tiles open date-level charts and tables. Detail periods can be changed without leaving the dashboard. Activity count, running distance, and training duration are totals; sleep and HRV cards are averages of available measurement days; remaining tiles generally show the latest measurement in the chosen range.
 - Activity, running distance, training duration, sleep, HRV, Body Battery, and recovery summaries.
-- Sleep duration formatted in hours and minutes.
+- Sleep duration formatted in hours and minutes. Use Garmin's total sleep seconds when the export/API provides them; otherwise fall back to the sum of deep, light, and REM sleep seconds. Sleep stage cards remain separate.
 - Sleep and HRV averages use the selected period and expose the sample counts.
 - Recent personal signals compare the last 14 days with the preceding 14 days. They require at least five readings per side and use explicit change thresholds.
 - Long-term signals compare the latest 90 days with the previous 90 days, and compare the latest year with the preceding year when the selected history includes at least two years. They require at least 20 readings per side for 90-day comparisons and 90 readings per side for annual comparisons.
