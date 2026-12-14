@@ -270,6 +270,8 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
             item["totalSteps"] = item.get("steps") or item.get("stepCount")
         elif api_name == "stress" and item.get("allDayStress") is None:
             item["allDayStress"] = item.get("overallStressLevel") or item.get("averageStressLevel")
+        if api_name == "daily_summaries" and isinstance(item.get("bodyBattery"), dict):
+            item["bodyBattery"] = as_number(item["bodyBattery"].get("latestValue"))
         if api_name in {"body_battery", "daily_summaries"} and item.get("bodyBattery") is None:
             samples = item.get("bodyBatteryValuesArray")
             latest_level = None
