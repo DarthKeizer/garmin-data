@@ -1,4 +1,3 @@
-Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 <!doctype html>
 <html lang="nl">
 <head>
@@ -54,7 +53,40 @@ function render(data){renderWeek(data.activities||[]);if(!data.available){showNo
  renderChart(data.daily||[]);renderHealth(data.daily||[]);const rows=data.activities||[];$('activityCount').textContent=`${fmt(k.activities)} activiteiten`;if(!rows.length)$('activities').innerHTML='<tr><td colspan="6" class="sub">Geen activiteiten in deze periode.</td></tr>';else $('activities').innerHTML=rows.map(a=>`<tr><td><div class="activity-name">${esc(a.name)}</div><div class="activity-type">${esc(a.type)}</div></td><td>${esc(a.date||'—')}</td><td>${a.duration_s==null?'—':fmt(a.duration_s/60)+' min'}</td><td>${a.distance_m==null?'—':fmt(a.distance_m/1000,2)+' km'}</td><td>${a.avg_hr==null?'—':fmt(a.avg_hr)+' bpm'}</td><td>${a.aerobic_effect==null?'—':fmt(a.aerobic_effect,1)}</td></tr>`).join('');
  const names={daily_summary:'Dagoverzichten',sleep:'Slaap',health_status:'Gezondheidsmetingen',readiness:'Herstelgereedheid',training_load:'Trainingsbelasting',training_status:'Trainingsstatus',vo2_max:'VO₂ max',activities:'Activiteiten',hydration:'Hydratatie',nutrition:'Voeding'};const chips=Object.entries(data.coverage||{}).map(([key,count])=>`<span class="cover-chip"><b>${fmt(count)}</b>${esc(names[key]||key.replaceAll('_',' '))}</span>`).join('');$('coverage').innerHTML=chips||'<span class="cover-chip">Geen samenvattingsdata gevonden</span>';if(data.range?.from)$('coverageRange').textContent=`${data.range.from} tot ${data.range.to} · gegevens op deze server`;}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function renderWeek(activities){const now=new Date(),monday=new Date(now.getFullYear(),now.getMonth(),now.getDate()-((now.getDay()+6)%7)),todayKey=localDay(now),active=new Set((activities||[]).map(a=>a.date).filter(Boolean));let goal=Number(localStorage.getItem('garmin-week-goal')||3);goal=Math.max(1,Math.min(7,goal));$('goalValue').textContent=goal;const days=Array.from({length:7},(_,i)=>new Date(monday.getFullYear(),monday.getMonth(),monday.getDate()+i)),labels=['ma','di','wo','do','vr','za','zo'];$('weekDots').innerHTML=days.map((d,i)=>{const key=localDay(d),done=active.has(key);return `<div class="week-day ${done?'done':''} ${key===todayKey?'today':''}"><i>${done?'✓':''}</i><span>${labels[i]}</span></div>`}).join('');const count=days.filter(d=>d<=now&&active.has(localDay(d))).length,remaining=Math.max(0,goal-count);$('weekBadge').classList.toggle('hidden',count<goal);$('weekSummary').textContent=count>=goal?`Mooi ritme — je persoonlijke weekdoel van ${goal} dagen is gehaald. Rust hoort er ook bij.`:count===0?`Nieuwe week, nieuwe ruimte. Je kiest zelf je doel van ${goal} beweegdagen.`:`${count} van ${goal} beweegdagen — nog ${remaining} ${remaining===1?'beweegdag':'beweegdagen'} tot jouw weekdoel. Elke stap telt.`)}
+function renderWeek(activities) {
+  const now = new Date();
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const todayKey = localDay(now);
+  const active = new Set((activities || []).map(item => item.date).filter(Boolean));
+  let goal = Number(localStorage.getItem('garmin-week-goal') || 3);
+  goal = Math.max(1, Math.min(7, goal));
+  $('goalValue').textContent = goal;
+  const weekDays = Array.from({length: 7}, (_, index) =>
+    new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index)
+  );
+  const labels = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
+  $('weekDots').innerHTML = weekDays.map((day, index) => {
+    const key = localDay(day);
+    const done = active.has(key);
+    const todayClass = key === todayKey ? 'today' : '';
+    const doneClass = done ? 'done' : '';
+    const mark = done ? '✓' : '';
+    return `<div class="week-day ${doneClass} ${todayClass}"><i>${mark}</i><span>${labels[index]}</span></div>`;
+  }).join('');
+  const count = weekDays.filter(day => day <= now && active.has(localDay(day))).length;
+  const remaining = Math.max(0, goal - count);
+  $('weekBadge').classList.toggle('hidden', count < goal);
+  let summary;
+  if (count >= goal) {
+    summary = `Mooi ritme — je persoonlijke weekdoel van ${goal} dagen is gehaald. Rust hoort er ook bij.`;
+  } else if (count === 0) {
+    summary = `Nieuwe week, nieuwe ruimte. Je kiest zelf je doel van ${goal} beweegdagen.`;
+  } else {
+    const noun = remaining === 1 ? 'beweegdag' : 'beweegdagen';
+    summary = `${count} van ${goal} beweegdagen — nog ${remaining} ${noun} tot jouw weekdoel. Elke stap telt.`;
+  }
+  $('weekSummary').textContent = summary;
+}
 function localDay(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function setGoal(delta){const next=Math.max(1,Math.min(7,Number(localStorage.getItem('garmin-week-goal')||3)+delta));localStorage.setItem('garmin-week-goal',String(next));$('goalValue').textContent=next;load()}
 $('goalMinus').onclick=()=>setGoal(-1);$('goalPlus').onclick=()=>setGoal(1);
