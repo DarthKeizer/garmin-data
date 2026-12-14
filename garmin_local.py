@@ -191,7 +191,7 @@ def show_stats(db_path: Path) -> None:
                    FROM api_snapshots GROUP BY dataset ORDER BY dataset"""
             ).fetchall()
             if snapshots:
-                print("\\nLatest Garmin API data:")
+                print("\nLatest Garmin API data:")
                 for dataset, fetched, start_date, end_date in snapshots:
                     print(f"  {dataset}: {start_date} to {end_date}, updated {fetched}")
         groups = connection.execute(
