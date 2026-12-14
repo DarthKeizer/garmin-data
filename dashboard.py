@@ -317,7 +317,16 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
     def values(field: str) -> list[float]:
         return [v for item in all_days if (v := as_number(item.get(field))) is not None]
 
-    last_day = all_days[-1] if all_days else {}
+    def latest_metric(field: str) -> tuple[float | None, str | None]:
+        for item in reversed(all_days):
+            value = as_number(item.get(field))
+            if value is not None:
+                return value, item.get("date")
+        return None, None
+
+    readiness_value, readiness_date = latest_metric("readiness")
+    steps_value, steps_date = latest_metric("steps")
+    battery_value, battery_date = latest_metric("body_battery")
     recent = all_days[-30:]
     sleep_values = [value for item in recent if (value := as_number(item.get("sleep_hours"))) is not None]
     hrv_values = [value for item in recent if (value := as_number(item.get("hrv_weekly"))) is not None]
@@ -339,9 +348,12 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
             "training_hours": training_minutes / 60 if training_minutes else None,
             "avg_sleep_hours": mean(sleep_values),
             "avg_hrv": mean(hrv_values),
-            "readiness": as_number(last_day.get("readiness")),
-            "steps": as_number(last_day.get("steps")),
-            "body_battery": as_number(last_day.get("body_battery")),
+            "readiness": readiness_value,
+            "readiness_date": readiness_date,
+            "steps": steps_value,
+            "steps_date": steps_date,
+            "body_battery": battery_value,
+            "body_battery_date": battery_date,
         },
         "daily": all_days,
         "health_series": health_series,
