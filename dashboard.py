@@ -304,7 +304,7 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
             "duration_s": as_number(item.get("duration") or item.get("elapsedDuration")),
             "distance_m": as_number(item.get("distance")),
             "calories": as_number(item.get("calories")),
-            "avg_hr": as_number(item.get("avgHr")),
+            "avg_hr": next((value for key in ("avgHr", "averageHR", "averageHr", "averageHeartRate", "avgHeartRate", "avg_heart_rate") if (value := as_number(item.get(key))) is not None), None),
             "training_load": as_number(item.get("activityTrainingLoad")),
             "aerobic_effect": as_number(item.get("aerobicTrainingEffect")),
         })
