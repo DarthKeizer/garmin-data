@@ -400,9 +400,8 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
     readiness_value, readiness_date = latest_metric("readiness")
     steps_value, steps_date = latest_metric("steps")
     battery_value, battery_date = latest_metric("body_battery")
-    recent = all_days[-30:]
-    sleep_values = [value for item in recent if (value := as_number(item.get("sleep_hours"))) is not None]
-    hrv_values = [value for item in recent if (value := as_number(item.get("hrv_weekly"))) is not None]
+    sleep_values = values("sleep_hours")
+    hrv_values = values("hrv_weekly")
     running_distance = sum(
         (activity["distance_m"] or 0) for activity in activities
         if "run" in activity["type"].lower() or "lopen" in activity["type"].lower()
@@ -420,7 +419,9 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
             "running_km": running_distance / 1000 if running_distance else None,
             "training_hours": training_minutes / 60 if training_minutes else None,
             "avg_sleep_hours": mean(sleep_values),
+            "sleep_days": len(sleep_values),
             "avg_hrv": mean(hrv_values),
+            "hrv_days": len(hrv_values),
             "readiness": readiness_value,
             "readiness_date": readiness_date,
             "steps": steps_value,
