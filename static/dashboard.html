@@ -162,7 +162,7 @@ function detailValue(metric,value){
  return String(value);
 }
 async function openMetric(metric,days=selectedDays){
- const modal=$('metricModal');modal.classList.remove('hidden');$('metricTitle').textContent=(detailLabels[metric]||[metric.replaceAll('_',' '),''])[0];
+ const modal=$('metricModal');modal.dataset.metric=metric;modal.classList.remove('hidden');$('metricTitle').textContent=(detailLabels[metric]||[metric.replaceAll('_',' '),''])[0];
  $('metricSubtitle').textContent='Overzicht per datum met grafiek en tabel.'; $('metricSummary').innerHTML='';$('metricChart').innerHTML='<div class="chart-empty">Gegevens laden…</div>';
  document.querySelectorAll('[data-detail-days]').forEach(button=>button.classList.toggle('active',button.dataset.detailDays===days));
  try{
