@@ -425,8 +425,17 @@ def dashboard_data(days: str = "30") -> dict[str, Any]:
         target = day(record_date or item.get("calendarDate"))
         if target is None:
             continue
-        asleep_seconds = sum(as_number(item.get(key)) or 0 for key in ("deepSleepSeconds", "lightSleepSeconds", "remSleepSeconds"))
-        if asleep_seconds:
+        asleep_seconds = next(
+            (value for key in ("sleepTimeSeconds", "totalSleepSeconds", "sleepingSeconds")
+             if (value := as_number(item.get(key))) is not None and value > 0),
+            None,
+        )
+        if asleep_seconds is None:
+            asleep_seconds = sum(
+                as_number(item.get(key)) or 0
+                for key in ("deepSleepSeconds", "lightSleepSeconds", "remSleepSeconds")
+            )
+        if asleep_seconds > 0:
             target["sleep_hours"] = asleep_seconds / 3600
         target["deep_hours"] = (as_number(item.get("deepSleepSeconds")) or 0) / 3600
         target["light_hours"] = (as_number(item.get("lightSleepSeconds")) or 0) / 3600
