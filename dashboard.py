@@ -1,9 +1,12 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 #!/usr/bin/env python3
 """Private, local-first Garmin dashboard and authenticated archive upload."""
 
 from __future__ import annotations
 
 import json
+import hashlib
+import hmac
 import os
 import secrets
 import sqlite3
@@ -12,10 +15,10 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from garmin_archive_import import import_archive
 
@@ -26,26 +29,35 @@ DATA_DIR = Path(os.environ.get("GARMIN_DATA_DIR", str(DB_PATH.parent)))
 MAX_UPLOAD = 300_000_000
 
 app = FastAPI(title="Garmin Data", docs_url=None, redoc_url=None)
-security = HTTPBasic(auto_error=False)
+LOGIN_PAGE = ROOT / "static" / "login.html"
+SESSION_COOKIE = "garmin_session"
+SESSION_SECONDS = 14 * 24 * 60 * 60
 _jobs: dict[str, dict[str, Any]] = {}
 _jobs_lock = threading.Lock()
 _import_lock = threading.Lock()
 
 
-def require_auth(credentials: HTTPBasicCredentials | None = Depends(security)) -> str:
+def session_signature(expires: str) -> str:
+    user = os.environ.get("GARMIN_DASHBOARD_USER", "")
+    password = os.environ.get("GARMIN_DASHBOARD_PASSWORD", "")
+    key = hashlib.sha256((user + "\0" + password).encode()).digest()
+    return hmac.new(key, expires.encode(), hashlib.sha256).hexdigest()
+
+
+def require_auth(request: Request) -> str:
     expected_user = os.environ.get("GARMIN_DASHBOARD_USER", "").strip()
     expected_password = os.environ.get("GARMIN_DASHBOARD_PASSWORD", "")
     if not expected_user or not expected_password:
         raise HTTPException(status_code=503, detail="Dashboard login is not configured on the server.")
-    valid = bool(credentials) and secrets.compare_digest(credentials.username, expected_user) and secrets.compare_digest(
-        credentials.password, expected_password
-    )
-    if not valid:
-        raise HTTPException(
-            status_code=401,
-            detail="Sign in to the private Garmin dashboard.",
-            headers={"WWW-Authenticate": "Basic"},
+    value = request.cookies.get(SESSION_COOKIE, "").split(".", 1)
+    valid = False
+    if len(value) == 2:
+        expires, signature = value
+        valid = expires.isdigit() and int(expires) > int(datetime.now(timezone.utc).timestamp()) and secrets.compare_digest(
+            signature, session_signature(expires)
         )
+    if not valid:
+        raise HTTPException(status_code=401, detail="Log opnieuw in om je dashboard te bekijken.")
     return expected_user
 
 
@@ -364,12 +376,53 @@ def run_import(job_id: str, upload_path: Path) -> None:
 
 
 @app.get("/", response_class=HTMLResponse)
-def home(_: str = Depends(require_auth)) -> HTMLResponse:
+def home(request: Request) -> HTMLResponse | RedirectResponse:
+    try:
+        require_auth(request)
+    except HTTPException:
+        return RedirectResponse("/login", status_code=303)
     try:
         body = PAGE.read_text(encoding="utf-8")
     except OSError as error:
         raise HTTPException(status_code=500, detail="Dashboard page could not be loaded.") from error
     return HTMLResponse(body, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request) -> HTMLResponse | RedirectResponse:
+    try:
+        require_auth(request)
+        return RedirectResponse("/", status_code=303)
+    except HTTPException:
+        try:
+            return HTMLResponse(LOGIN_PAGE.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+        except OSError as error:
+            raise HTTPException(status_code=500, detail="Loginpagina kon niet worden geladen.") from error
+
+
+@app.post("/login")
+def login(request: Request, username: str = Form(...), password: str = Form(...)) -> RedirectResponse:
+    expected_user = os.environ.get("GARMIN_DASHBOARD_USER", "").strip()
+    expected_password = os.environ.get("GARMIN_DASHBOARD_PASSWORD", "")
+    if not expected_user or not expected_password:
+        raise HTTPException(status_code=503, detail="Dashboardlogin is niet ingesteld op de server.")
+    valid = secrets.compare_digest(username, expected_user) and secrets.compare_digest(password, expected_password)
+    if not valid:
+        return RedirectResponse("/login?fout=1", status_code=303)
+    expires = str(int(datetime.now(timezone.utc).timestamp()) + SESSION_SECONDS)
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie(
+        SESSION_COOKIE, f"{expires}.{session_signature(expires)}", max_age=SESSION_SECONDS,
+        httponly=True, secure=request.url.scheme == "https", samesite="lax", path="/",
+    )
+    return response
+
+
+@app.post("/logout")
+def logout() -> RedirectResponse:
+    response = RedirectResponse("/login", status_code=303)
+    response.delete_cookie(SESSION_COOKIE, path="/")
+    return response
 
 
 @app.get("/api/dashboard")
@@ -427,3 +480,5 @@ def import_status(job_id: str, _: str = Depends(require_auth)) -> dict[str, Any]
     if not job:
         raise HTTPException(status_code=404, detail="Import job not found.")
     return dict(job)
+
+
