@@ -1,82 +1,43 @@
 # Garmin Data
 
-A private, local-first project for importing Garmin Connect activity exports and updating personal statistics on your own server. GitHub stores the code and documentation; raw health data and the generated database stay on your server.
+Een privé Garmin-dashboard voor je Debian-server. GitHub bewaart alleen de code en handleidingen; Garmin-exports, meetgegevens, API-sleutel en SQLite-database blijven op je eigen server.
 
-## What it does
+## Wat je krijgt
 
-- Imports Garmin Connect activity CSV exports into a local SQLite database.
-- Re-imports safely: an activity with the same Garmin activity ID is updated rather than duplicated.
-- Prints activity counts and available totals for distance, duration, and elevation.
-- Keeps original CSV fields so exports with different Garmin column labels can still be inspected and mapped.
+- Een lokaal dashboard met activiteiten, slaap, HRV, herstel, dagelijkse metingen en beschikbare trainingsstatistieken.
+- Import van Garmin Connect ZIP-exports, inclusief samenvattingen en geselecteerde FIT-gegevens.
+- Een aparte, optionele Garmin Personal API-synchronisatie voor de datasets die Garmin via de API beschikbaar maakt.
+- Een lokale SQLite-database waarop je later scripts of AI-tools op je eigen server kunt aansluiten.
 
-## Requirements
+Het dashboard filtert accountgegevens en GPS-locaties bij ZIP-import. De oorspronkelijke ZIP wordt na verwerking verwijderd. De app heeft een eigen login en is bedoeld voor toegang via je thuisnetwerk of privé-Tailscale; stel geen openbare router-port-forward in.
 
-- Python 3.12 or newer for Garmin API sync
-- The packages in `requirements.txt`
+## Op de server installeren
 
-## Import an export
+De complete stap-voor-stap handleiding staat in [docs/debian-server.md](docs/debian-server.md). Kort samengevat:
 
-Download an activity export from Garmin Connect and copy the CSV to your server, for example into `data/inbox/`. Then run:
+1. Clone deze repository naar `/opt/garmin-data-src` op je Debian-server.
+2. Installeer de Python-pakketten uit `requirements.txt`.
+3. Maak zelf een dashboardgebruikersnaam en wachtwoord in `/etc/garmin-data/dashboard.env`.
+4. Start `garmin-dashboard.service`.
+5. Open `http://SERVER-IP:8097`, log in en upload je Garmin Connect ZIP-export.
 
-```sh
-python3 garmin_local.py import data/inbox/activities.csv
-python3 garmin_local.py stats
-```
+De API-sync is optioneel. Sla de Garmin Personal API-key alleen op in `/var/lib/garmin-data/.config/garmin/connect-personal-api-key` en schakel de bestaande `garmin-sync.timer` in als je dagelijkse updates wilt.
 
-The first command creates `data/garmin.sqlite3` locally. Keep exports and the database out of Git. See `.gitignore`.
+## Welke data kan mee?
 
-## Connect to Garmin Personal API
+Een ZIP-export kan historische activiteiten, dagelijkse samenvattingen, slaap, gezondheidsmetingen, trainingsgereedheid en FIT-bestanden bevatten. De precieze inhoud verschilt per export en apparaat. De importer bewaart toegestane samenvattingsvelden en geselecteerde metingen uit FIT-bestanden; niet elk detailveld verschijnt als dashboardstatistiek.
 
-The API sync uses Garmin's Personal API and Garmin's Python client. It exchanges your long-lived Personal API key for a short-lived access token automatically. Garmin says these access tokens last up to 24 hours; the personal key lasts for the expiry period you selected (up to one year).
+De Garmin Personal API kan nieuwe beschikbare gegevens ophalen. Garmin biedt niet alle horlogegegevens of ruwe FIT-details via de API aan. Daarom is een ZIP-export de basis voor de historische import en is API-sync een aanvullende bron.
 
-On your Linux server, create a private key file outside this repository. The Garmin client reads `~/.config/garmin/connect-personal-api-key` by default:
+## Lokale bestanden
 
-```sh
-mkdir -p ~/.config/garmin
-nano ~/.config/garmin/connect-personal-api-key
-chmod 600 ~/.config/garmin/connect-personal-api-key
-```
+- Database: `/var/lib/garmin-data/garmin.sqlite3`
+- Tijdelijke ZIP-inbox: `/var/lib/garmin-data/inbox/` (wordt na verwerking geleegd)
+- Garmin API-key: `/var/lib/garmin-data/.config/garmin/connect-personal-api-key`
+- Dashboard-logininstellingen: `/etc/garmin-data/dashboard.env`
 
-Paste the key into that file on the server only. Do not paste it into chat, GitHub, a command line, or this repository. Install the dependency and sync the most recent 30 days:
+Deze bestanden horen nooit in GitHub. Ze worden door de Git-ignore-regels uitgesloten.
 
-```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements.txt
-python garmin_sync.py
-```
+## Ontwerp
 
-Choose a different date range when needed:
-
-```sh
-python garmin_sync.py --start-date 2025-01-01 --end-date 2025-12-31
-```
-
-Each sync stores activities, daily summaries, sleep, steps, HRV, stress, Body Battery, and VO2 Max API responses in the local SQLite database. Re-running the same date range updates those saved responses. Garmin/API changes can affect availability; use `python garmin_sync.py --help` for options. Refresh or replace the Personal API key on Garmin Connect when it nears expiry.
-
-## Where the data lives
-
-- `data/inbox/`: incoming exports (ignored by Git)
-- `data/garmin.sqlite3`: local imported data and API snapshots (ignored by Git)
-- `~/.config/garmin/connect-personal-api-key`: API key on the server, outside the project
-
-Back up this data securely on your own server. Do not put Garmin exports, database files, credentials, or access tokens in GitHub.
-
-## Current scope
-
-This first version imports activity summary CSV files. It does not connect to Garmin Connect or automatically read a watch. To add new data, export it from Garmin Connect and run the import command. FIT files, health metrics, sleep, and automated syncing can be added after we inspect an example export and decide which statistics you want.
-
-## Run on your Debian 13 server
-
-Server setup, a dedicated systemd service account, private key storage, and a daily systemd timer are documented in [docs/debian-server.md](docs/debian-server.md). The scheduled service has no network listener; the database and credentials stay under `/var/lib/garmin-data` on the server.
-
-## Git setup
-
-Clone this private repository on your server, then update it when the project code changes:
-
-```sh
-git clone https://github.com/DarthKeizer/garmin-data.git
-cd garmin-data
-```
-
-Your personal data stays in the ignored `data/` directory and does not get pushed when you push code changes.
+De structuur van het dashboard is geïnspireerd op dagelijkse rapporten, activiteitdetails en trendlijnen uit [GarminDB](https://github.com/tcgoetz/GarminDB). De eigen kleuren, pagina-indeling en componenten staan in [DESIGN.md](DESIGN.md).
