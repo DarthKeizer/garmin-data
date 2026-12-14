@@ -60,6 +60,32 @@ def fetch_activities(client: GarminPersonalApiClient, start: str, end: str) -> l
     return all_activities
 
 
+
+def sync_activities(start: str, end: str, db_path: Path) -> None:
+    """Fetch only activities for a date range and save a separate local snapshot."""
+    with PersonalApiAuthenticator() as authenticator:
+        token = authenticator.obtain_token(resolve_api_key())
+    with GarminPersonalApiClient(token.access_token) as client:
+        payload = fetch_activities(client, start, end)
+
+    fetched_at = datetime.now(timezone.utc).isoformat()
+    db = connect(db_path)
+    try:
+        with db:
+            db.execute(
+                """INSERT INTO api_snapshots
+                   (dataset, start_date, end_date, fetched_at, data_json)
+                   VALUES ('activities', ?, ?, ?, ?)
+                   ON CONFLICT(dataset, start_date, end_date) DO UPDATE SET
+                     fetched_at=excluded.fetched_at,
+                     data_json=excluded.data_json""",
+                (start, end, fetched_at, json.dumps(payload, ensure_ascii=False, sort_keys=True)),
+            )
+    finally:
+        db.close()
+    print(f"Updated {len(payload)} activities for {start} through {end} in {db_path}.")
+    print("Personal data was stored locally; it was not sent to GitHub.")
+
 def sync(start: str, end: str, db_path: Path) -> None:
     # Garmin's official Python client handles the key-to-bearer-token exchange
     # and caches the short-lived bearer token outside this repository.
@@ -123,13 +149,21 @@ def main() -> int:
     parser.add_argument("--start-date", default=(today - timedelta(days=30)).isoformat())
     parser.add_argument("--end-date", default=today.isoformat())
     parser.add_argument("--db", type=Path, default=DB_PATH)
+    parser.add_argument(
+        "--activities-only",
+        action="store_true",
+        help="Fetch and store only activity history for the selected date range.",
+    )
     args = parser.parse_args()
     try:
         start = date.fromisoformat(args.start_date).isoformat()
         end = date.fromisoformat(args.end_date).isoformat()
         if start > end:
             parser.error("--start-date must be on or before --end-date")
-        sync(start, end, args.db)
+        if args.activities_only:
+            sync_activities(start, end, args.db)
+        else:
+            sync(start, end, args.db)
     except (OSError, sqlite3.Error, ValueError) as error:
         print(f"Sync failed: {error}", file=sys.stderr)
         return 1
