@@ -75,6 +75,8 @@ sudo -u garmin-data env HOME=/var/lib/garmin-data /opt/garmin-data-venv/bin/pyth
 
 ### Dashboardstatistieken en historische ZIP-imports
 
+De dashboardpagina opent standaard op **Alles**. Klik op een statistiekvak om de datumreeks te openen met een grafiek en tabel; in dat detailvenster kun je ook 30 dagen, 90 dagen, 1 jaar of alles kiezen. Activiteiten, hardloopafstand en trainingsduur zijn totalen; slaap en HRV zijn gemiddelden van de beschikbare meetdagen; andere vakken tonen vaak de laatste meting. Ontbrekende dagen worden niet verzonnen.
+
 De periodeknoppen tonen 30 dagen, 90 dagen, 1 jaar of alle beschikbare geschiedenis. Slaap- en HRV-gemiddelden worden over de gekozen periode berekend; het dashboard vermeldt ook hoeveel meetdagen meetellen.
 
 **Gezondheidssignalen** vergelijken de laatste 14 dagen met de 14 dagen ervoor. **Langetermijnsignalen** vergelijken 90 dagen met de 90 dagen ervoor. Een jaar-op-jaarvergelijking verschijnt pas als er minimaal twee jaar historie beschikbaar is en er genoeg meetdagen zijn. Bij weinig gegevens toont het dashboard dat de vergelijking nog niet kan worden gemaakt. Dit zijn persoonlijke trendvergelijkingen, geen medische beoordeling.
