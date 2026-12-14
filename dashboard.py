@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""Private, local-first Garmin dashboard and authenticated archive upload."""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import sqlite3
+import threading
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+
+from garmin_archive_import import import_archive
+
+ROOT = Path(__file__).resolve().parent
+PAGE = ROOT / "static" / "dashboard.html"
+DB_PATH = Path(os.environ.get("GARMIN_DB_PATH", "data/garmin.sqlite3"))
+DATA_DIR = Path(os.environ.get("GARMIN_DATA_DIR", str(DB_PATH.parent)))
+MAX_UPLOAD = 300_000_000
+
+app = FastAPI(title="Garmin Data", docs_url=None, redoc_url=None)
+security = HTTPBasic(auto_error=False)
+_jobs: dict[str, dict[str, Any]] = {}
+_jobs_lock = threading.Lock()
+_import_lock = threading.Lock()
+
+
+def require_auth(credentials: HTTPBasicCredentials | None = Depends(security)) -> str:
+    expected_user = os.environ.get("GARMIN_DASHBOARD_USER", "").strip()
+    expected_password = os.environ.get("GARMIN_DASHBOARD_PASSWORD", "")
+    if not expected_user or not expected_password:
+        raise HTTPException(status_code=503, detail="Dashboard login is not configured on the server.")
+    valid = bool(credentials) and secrets.compare_digest(credentials.username, expected_user) and secrets.compare_digest(
+        credentials.password, expected_password
+    )
+    if not valid:
+        raise HTTPException(
+            status_code=401,
+            detail="Sign in to the private Garmin dashboard.",
+            headers={"WWW-Authenticate": "Basic"},
+        )
+    return expected_user
+
+
+def db_connect() -> sqlite3.Connection | None:
+    if not DB_PATH.exists():
+        return None
+    connection = sqlite3.connect(f"file:{DB_PATH.as_posix()}?mode=ro", uri=True, timeout=10)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def as_number(value: Any) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number and abs(number) != float("inf") else None
+
+
+def range_day(value: Any) -> str | None:
+    if value is None or value == "":
+        return None
+    text = str(value).strip()
+    if len(text) >= 10 and text[4:5] == "-" and text[7:8] == "-":
+        return text[:10]
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).date().isoformat()
+    except ValueError:
+        return None
+
+
+def row_json(row: sqlite3.Row) -> dict[str, Any]:
+    try:
+        value = json.loads(row["data_json"])
+        return value if isinstance(value, dict) else {}
+    except (json.JSONDecodeError, TypeError):
+        return {}
+
+
+def range_start(days: str, latest_date: str | None) -> str | None:
+    if days == "all" or not latest_date:
+        return None
+    count = int(days)
+    try:
+        return (date.fromisoformat(latest_date) - timedelta(days=count - 1)).isoformat()
+    except ValueError:
+        return None
+
+
+def activity_label(item: dict[str, Any]) -> str:
+    for key in ("activityType", "sportType"):
+        value = item.get(key)
+        if isinstance(value, dict):
+            for name in ("typeKey", "sportTypeKey", "typeName", "name", "typeId"):
+                if value.get(name) not in (None, ""):
+                    return str(value[name]).replace("_", " ").title()
+        elif value not in (None, ""):
+            return str(value).replace("_", " ").title()
+    return "Activiteit"
+
+
+def mean(values: list[float]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def dashboard_data(days: str = "30") -> dict[str, Any]:
+    if days not in {"30", "90", "365", "all"}:
+        raise HTTPException(status_code=400, detail="Choose 30, 90, 365 or all days.")
+    connection = db_connect()
+    if connection is None:
+        return {"available": False, "days": days, "message": "Importeer eerst je Garmin-export ZIP."}
+    try:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "garmin_records" in tables:
+            date_bounds = connection.execute(
+                "SELECT MIN(record_date), MAX(record_date), MAX(imported_at) FROM garmin_records WHERE record_date IS NOT NULL"
+            ).fetchone()
+            first_date, last_date, last_import = date_bounds
+        else:
+            first_date = last_date = last_import = None
+        api_rows: list[tuple[str, dict[str, Any]]] = []
+        if "api_snapshots" in tables:
+            for snapshot in connection.execute("SELECT dataset, data_json FROM api_snapshots"):
+                try:
+                    payload = json.loads(snapshot["data_json"])
+                except (json.JSONDecodeError, TypeError):
+                    continue
+                if isinstance(payload, dict):
+                    rows = next((v for v in payload.values() if isinstance(v, list)), [payload])
+                elif isinstance(payload, list):
+                    rows = payload
+                else:
+                    rows = []
+                for item in rows:
+                    if not isinstance(item, dict):
+                        continue
+                    date_value = next((iso for key in ("calendarDate", "startTimeLocal", "startTimeGmt", "date", "summaryDate")
+                                       if (iso := range_day(item.get(key)))), None)
+                    if date_value:
+                        api_rows.append((snapshot["dataset"], {**item, "_dashboard_date": date_value}))
+        api_dates = [item.get("_dashboard_date") for _, item in api_rows if item.get("_dashboard_date")]
+        if api_dates:
+            first_date = min([d for d in (first_date, *api_dates) if d])
+            last_date = max([d for d in (last_date, *api_dates) if d])
+        start = range_start(days, last_date)
+        query = "SELECT dataset, record_date, data_json FROM garmin_records" if "garmin_records" in tables else None
+        args: tuple[Any, ...] = ()
+        if start and query:
+            query += " WHERE record_date >= ?"
+            args = (start,)
+        if query:
+            query += " ORDER BY record_date"
+        records: dict[str, list[tuple[str | None, dict[str, Any]]]] = {}
+        if query:
+            for row in connection.execute(query, args):
+                records.setdefault(row["dataset"], []).append((row["record_date"], row_json(row)))
+        fit_types: list[dict[str, Any]] = []
+        if "fit_samples" in tables:
+            fit_types = [
+                {"type": row[0], "count": row[1]}
+                for row in connection.execute(
+                    "SELECT message_type, COUNT(*) FROM fit_samples GROUP BY message_type ORDER BY COUNT(*) DESC"
+                )
+            ]
+    finally:
+        connection.close()
+
+    api_dataset_names = {
+        "daily_summaries": "daily_summary", "sleep_summaries": "sleep", "activities": "activities",
+        "vo2_max": "vo2_max", "hrv_summaries": "readiness", "steps": "daily_summary",
+        "stress": "daily_summary", "body_battery": "daily_summary",
+    }
+    api_seen: set[tuple[str, str, str]] = set()
+    for api_name, item in api_rows:
+        target_dataset = api_dataset_names.get(api_name)
+        record_date = item.get("_dashboard_date")
+        if not target_dataset or not record_date or (start and record_date < start):
+            continue
+        item = {key: value for key, value in item.items() if key != "_dashboard_date"}
+        if api_name == "steps" and item.get("totalSteps") is None:
+            item["totalSteps"] = item.get("steps") or item.get("stepCount")
+        elif api_name == "stress" and item.get("allDayStress") is None:
+            item["allDayStress"] = item.get("overallStressLevel") or item.get("averageStressLevel")
+        elif api_name == "body_battery" and item.get("bodyBattery") is None:
+            item["bodyBattery"] = item.get("charged") or item.get("bodyBatteryMostRecentValue")
+        elif api_name == "hrv_summaries" and item.get("hrvWeeklyAverage") is None:
+            item["hrvWeeklyAverage"] = item.get("weeklyAverage") or item.get("lastNightAvg")
+        unique_id = str(item.get("activityId") or item.get("calendarDate") or item.get("date") or json.dumps(item, sort_keys=True, default=str))
+        identity = (target_dataset, record_date, unique_id)
+        if identity in api_seen:
+            continue
+        api_seen.add(identity)
+        records.setdefault(target_dataset, []).append((record_date, item))
+
+    daily: dict[str, dict[str, Any]] = {}
+
+    def day(date_text: str | None) -> dict[str, Any] | None:
+        if not date_text:
+            return None
+        return daily.setdefault(date_text, {"date": date_text})
+
+    for record_date, item in records.get("daily_summary", []):
+        target = day(record_date or item.get("calendarDate"))
+        if target is None:
+            continue
+        fields = {
+            "steps": "totalSteps", "distance_m": "totalDistanceMeters", "active_calories": "activeKilocalories",
+            "resting_hr": "restingHeartRate", "stress": "allDayStress", "body_battery": "bodyBattery",
+            "respiration": "respiration", "hydration_ml": "hydration", "active_seconds": "activeSeconds",
+            "moderate_minutes": "moderateIntensityMinutes", "vigorous_minutes": "vigorousIntensityMinutes",
+            "floors": "floorsAscendedInMeters",
+        }
+        for dest, key in fields.items():
+            value = as_number(item.get(key))
+            if value is not None:
+                target[dest] = value
+
+    health_series: dict[str, list[dict[str, Any]]] = {}
+    for record_date, item in records.get("health_status", []):
+        current_date = record_date or item.get("calendarDate")
+        for metric in item.get("metrics", []) if isinstance(item.get("metrics"), list) else []:
+            if not isinstance(metric, dict):
+                continue
+            label = str(metric.get("type", "Metric")).replace("_", " ").title()
+            value = as_number(metric.get("value"))
+            target = day(current_date)
+            if target is not None and value is not None:
+                key = label.lower().replace(" ", "_")
+                target[key] = value
+                health_series.setdefault(label, []).append({"date": current_date, "value": value})
+
+    for record_date, item in records.get("sleep", []):
+        target = day(record_date or item.get("calendarDate"))
+        if target is None:
+            continue
+        asleep_seconds = sum(as_number(item.get(key)) or 0 for key in ("deepSleepSeconds", "lightSleepSeconds", "remSleepSeconds"))
+        if asleep_seconds:
+            target["sleep_hours"] = asleep_seconds / 3600
+        target["deep_hours"] = (as_number(item.get("deepSleepSeconds")) or 0) / 3600
+        target["light_hours"] = (as_number(item.get("lightSleepSeconds")) or 0) / 3600
+        target["rem_hours"] = (as_number(item.get("remSleepSeconds")) or 0) / 3600
+        target["sleep_stress"] = as_number(item.get("avgSleepStress"))
+        target["sleep_respiration"] = as_number(item.get("averageRespiration"))
+        target["awake_count"] = as_number(item.get("awakeCount"))
+        scores = item.get("sleepScores") if isinstance(item.get("sleepScores"), dict) else {}
+        target["sleep_score"] = as_number(scores.get("overallScore"))
+
+    for dataset, fields in {
+        "readiness": {"readiness": "score", "readiness_level": "level", "hrv_weekly": "hrvWeeklyAverage", "recovery_hours": "recoveryTime", "acute_load": "acuteLoad"},
+        "training_load": {"acute_training_load": "dailyTrainingLoadAcute", "chronic_training_load": "dailyTrainingLoadChronic", "load_ratio": "dailyAcuteChronicWorkloadRatio"},
+        "training_status": {"training_status": "trainingStatus", "fitness_trend": "fitnessLevelTrend"},
+        "vo2_max": {"vo2_max": "vo2MaxValue"},
+        "endurance_score": {"endurance_score": "overallScore"},
+        "hill_score": {"hill_score": "overallScore"},
+        "running_tolerance": {"running_tolerance": "acuteTolerance"},
+    }.items():
+        for record_date, item in records.get(dataset, []):
+            target = day(record_date or item.get("calendarDate"))
+            if target is None:
+                continue
+            for dest, key in fields.items():
+                value = as_number(item.get(key))
+                if value is not None:
+                    target[dest] = value
+                elif item.get(key) not in (None, ""):
+                    target[dest] = item[key]
+
+    all_days = [daily[key] for key in sorted(daily)]
+    activities = []
+    seen_activities: set[str] = set()
+    for record_date, item in records.get("activities", []):
+        current_date = record_date or item.get("startTimeLocal") or item.get("startTimeGmt")
+        if current_date and start and str(current_date)[:10] < start:
+            continue
+        activity_key = str(item.get("activityId") or item.get("uuidMsb") or f"{current_date}|{item.get('name')}|{item.get('duration')}")
+        if activity_key in seen_activities:
+            continue
+        seen_activities.add(activity_key)
+        activities.append({
+            "date": str(current_date)[:10] if current_date else "",
+            "name": str(item.get("name") or activity_label(item)),
+            "type": activity_label(item),
+            "duration_s": as_number(item.get("duration") or item.get("elapsedDuration")),
+            "distance_m": as_number(item.get("distance")),
+            "calories": as_number(item.get("calories")),
+            "avg_hr": as_number(item.get("avgHr")),
+            "training_load": as_number(item.get("activityTrainingLoad")),
+            "aerobic_effect": as_number(item.get("aerobicTrainingEffect")),
+        })
+    activities.sort(key=lambda activity: activity["date"], reverse=True)
+
+    by_type: dict[str, int] = {}
+    for activity in activities:
+        by_type[activity["type"]] = by_type.get(activity["type"], 0) + 1
+
+    def values(field: str) -> list[float]:
+        return [v for item in all_days if (v := as_number(item.get(field))) is not None]
+
+    last_day = all_days[-1] if all_days else {}
+    recent = all_days[-30:]
+    sleep_values = [value for item in recent if (value := as_number(item.get("sleep_hours"))) is not None]
+    hrv_values = [value for item in recent if (value := as_number(item.get("hrv_weekly"))) is not None]
+    running_distance = sum(
+        (activity["distance_m"] or 0) for activity in activities
+        if "run" in activity["type"].lower() or "lopen" in activity["type"].lower()
+    )
+    training_minutes = sum((activity["duration_s"] or 0) for activity in activities) / 60
+    available_range = {"from": first_date or (all_days[0]["date"] if all_days else None),
+                       "to": last_date or (all_days[-1]["date"] if all_days else None), "imported_at": last_import}
+
+    return {
+        "available": bool(records),
+        "days": days,
+        "range": available_range,
+        "kpis": {
+            "activities": len(activities),
+            "running_km": running_distance / 1000 if running_distance else None,
+            "training_hours": training_minutes / 60 if training_minutes else None,
+            "avg_sleep_hours": mean(sleep_values),
+            "avg_hrv": mean(hrv_values),
+            "readiness": as_number(last_day.get("readiness")),
+            "steps": as_number(last_day.get("steps")),
+            "body_battery": as_number(last_day.get("body_battery")),
+        },
+        "daily": all_days,
+        "health_series": health_series,
+        "activities": activities[:30],
+        "activity_types": by_type,
+        "coverage": {key: len(value) for key, value in records.items()},
+        "fit_types": fit_types,
+    }
+
+
+def run_import(job_id: str, upload_path: Path) -> None:
+    with _import_lock:
+        with _jobs_lock:
+            _jobs[job_id]["status"] = "running"
+            _jobs[job_id]["started_at"] = datetime.now(timezone.utc).isoformat()
+        try:
+            def progress(state: dict[str, int]) -> None:
+                with _jobs_lock:
+                    _jobs[job_id]["progress"] = state
+
+            result = import_archive(upload_path, DB_PATH, progress)
+            with _jobs_lock:
+                _jobs[job_id].update({"status": "completed", "result": result})
+        except Exception as error:
+            with _jobs_lock:
+                _jobs[job_id].update({"status": "failed", "error": str(error)[:300]})
+        finally:
+            upload_path.unlink(missing_ok=True)
+            with _jobs_lock:
+                _jobs[job_id]["completed_at"] = datetime.now(timezone.utc).isoformat()
+
+
+@app.get("/", response_class=HTMLResponse)
+def home(_: str = Depends(require_auth)) -> HTMLResponse:
+    try:
+        body = PAGE.read_text(encoding="utf-8")
+    except OSError as error:
+        raise HTTPException(status_code=500, detail="Dashboard page could not be loaded.") from error
+    return HTMLResponse(body, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/dashboard")
+def api_dashboard(days: str = "30", _: str = Depends(require_auth)) -> JSONResponse:
+    return JSONResponse(dashboard_data(days), headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/import", status_code=202)
+async def upload_export(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    _: str = Depends(require_auth),
+) -> dict[str, str]:
+    if not file.filename or not file.filename.lower().endswith(".zip"):
+        raise HTTPException(status_code=415, detail="Choose a Garmin Connect ZIP export.")
+    inbox = DATA_DIR / "inbox"
+    inbox.mkdir(parents=True, exist_ok=True)
+    try:
+        inbox.chmod(0o700)
+    except OSError:
+        pass
+    job_id = uuid.uuid4().hex
+    upload_path = inbox / f"import-{job_id}.zip"
+    total = 0
+    try:
+        with upload_path.open("xb") as output:
+            while chunk := await file.read(1024 * 1024):
+                total += len(chunk)
+                if total > MAX_UPLOAD:
+                    raise HTTPException(status_code=413, detail="ZIP exports must be smaller than 300 MB.")
+                output.write(chunk)
+    except HTTPException:
+        upload_path.unlink(missing_ok=True)
+        raise
+    except OSError as error:
+        upload_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=500, detail="Could not save the upload on the server.") from error
+    finally:
+        await file.close()
+    with upload_path.open("rb") as uploaded:
+        is_zip = uploaded.read(2) == b"PK"
+    if total < 4 or not is_zip:
+        upload_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=415, detail="The uploaded file does not look like a ZIP archive.")
+    with _jobs_lock:
+        _jobs[job_id] = {"id": job_id, "status": "queued", "filename": "Garmin export ZIP", "uploaded_bytes": total}
+    background_tasks.add_task(run_import, job_id, upload_path)
+    return {"id": job_id, "status": "queued"}
+
+
+@app.get("/api/import/{job_id}")
+def import_status(job_id: str, _: str = Depends(require_auth)) -> dict[str, Any]:
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Import job not found.")
+    return dict(job)
