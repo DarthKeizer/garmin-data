@@ -4,35 +4,19 @@ Deze handleiding zet een privé dashboard aan op je eigen server. Het dashboard 
 
 ## 1. Code installeren
 
-De repository is privé. GitHub accepteert hier geen accountwachtwoord voor Git. Maak op de server daarom een aparte SSH-deploysleutel voor alleen deze repository. De publieke sleutel voeg je toe in GitHub; de privésleutel blijft op de server. Laat schrijfrechten uitgeschakeld.
+De projectcode is openbaar, dus voor het ophalen ervan is geen GitHub-token of SSH-sleutel nodig. Voer Git-opdrachten uit als gebruiker `halil`, zonder `sudo`.
 
 ```sh
 sudo apt update
 sudo apt install git python3 python3-venv
-install -d -m 0700 ~/.ssh
-ssh-keygen -t ed25519 -C "debian-server garmin-data deploy key" -f ~/.ssh/garmin-data-deploy -N ""
-cat ~/.ssh/garmin-data-deploy.pub
-```
-
-Kopieer de getoonde **publieke** sleutel. Open GitHub: `DarthKeizer/garmin-data` → **Settings** → **Deploy keys** → **Add deploy key**. Plak de sleutel en laat **Allow write access** uitgeschakeld. Ga daarna terug naar de SSH-sessie:
-
-```sh
-cat >> ~/.ssh/config <<'EOF'
-Host github-garmin-data
-  HostName github.com
-  User git
-  IdentityFile ~/.ssh/garmin-data-deploy
-  IdentitiesOnly yes
-EOF
-chmod 0600 ~/.ssh/config
 sudo install -d -o halil -g halil -m 0755 /opt/garmin-data-src
-git clone git@github-garmin-data:DarthKeizer/garmin-data.git /opt/garmin-data-src
+git clone https://github.com/DarthKeizer/garmin-data.git /opt/garmin-data-src
 getent passwd garmin-data >/dev/null || sudo useradd --system --home-dir /var/lib/garmin-data --create-home --shell /usr/sbin/nologin garmin-data
 sudo python3 -m venv /opt/garmin-data-venv
 sudo /opt/garmin-data-venv/bin/pip install -r /opt/garmin-data-src/requirements.txt
 ```
 
-Als `/opt/garmin-data-src` al een Git-checkout bevat, maak dan geen tweede clone: stel de SSH-sleutel/config hierboven in en voer `git -C /opt/garmin-data-src pull --ff-only` uit als gebruiker `halil`. Is die map eerder met `sudo git clone` aangemaakt, herstel dan eerst het eigendom van alleen deze code-map met `sudo chown -R halil:halil /opt/garmin-data-src`. Door de checkout eigendom te laten van `halil` kan Git de deploysleutel gebruiken; de dashboardservice krijgt alleen leesrechten op de code. Sla exports, de database en Garmin-sleutels op buiten de Git-map.
+Als `/opt/garmin-data-src` al een Git-checkout bevat, haal dan als gebruiker `halil` de nieuwste code op met `git -C /opt/garmin-data-src pull --ff-only`. Als die map eerder met `sudo git clone` is aangemaakt, herstel dan het eigendom van alleen deze code-map met `sudo chown -R halil:halil /opt/garmin-data-src`. De dashboardservice krijgt alleen leesrechten op de code. Sla exports, de database en Garmin-sleutels op buiten de Git-map.
 
 ## 2. Dashboard-login instellen
 
