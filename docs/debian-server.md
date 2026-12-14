@@ -10,7 +10,7 @@ Voer dit uit op de server via SSH. Gebruik de bestaande GitHub-toegang van je se
 sudo apt update
 sudo apt install git python3 python3-venv
 sudo git clone https://github.com/DarthKeizer/garmin-data.git /opt/garmin-data-src
-sudo useradd --system --home-dir /var/lib/garmin-data --create-home --shell /usr/sbin/nologin garmin-data
+getent passwd garmin-data >/dev/null || sudo useradd --system --home-dir /var/lib/garmin-data --create-home --shell /usr/sbin/nologin garmin-data
 sudo python3 -m venv /opt/garmin-data-venv
 sudo /opt/garmin-data-venv/bin/pip install -r /opt/garmin-data-src/requirements.txt
 ```
@@ -83,6 +83,14 @@ sudo chown garmin-data:garmin-data /var/lib/garmin-data/.config/garmin/connect-p
 sudo chmod 0600 /var/lib/garmin-data/.config/garmin/connect-personal-api-key
 ```
 
+Installeer de automatische sync-service en timer:
+
+```sh
+sudo install -m 0644 /opt/garmin-data-src/deploy/systemd/garmin-sync.service /etc/systemd/system/garmin-sync.service
+sudo install -m 0644 /opt/garmin-data-src/deploy/systemd/garmin-sync.timer /etc/systemd/system/garmin-sync.timer
+sudo systemctl daemon-reload
+```
+
 Voer de eerste synchronisatie uit:
 
 ```sh
@@ -90,7 +98,14 @@ sudo systemctl start garmin-sync.service
 sudo journalctl -u garmin-sync.service -n 50 --no-pager
 ```
 
-De bestaande `garmin-sync.timer` kan daarna dagelijks nieuwe API-samenvattingen ophalen. De ZIP-import is bedoeld voor historische data en FIT-bestanden; API-sync haalt de Garmin-data op die via de Personal API beschikbaar is. Garmin biedt niet ieder horlogeveld of ieder FIT-detail via de API aan.
+Schakel na een succesvolle eerste synchronisatie de dagelijkse timer in:
+
+```sh
+sudo systemctl enable --now garmin-sync.timer
+systemctl list-timers garmin-sync.timer
+```
+
+De timer haalt dagelijks nieuwe API-samenvattingen op; het dashboard leest die lokale snapshots ook in. De ZIP-import is bedoeld voor historische data en FIT-bestanden; API-sync haalt de Garmin-data op die via de Personal API beschikbaar is. Garmin biedt niet ieder horlogeveld of ieder FIT-detail via de API aan.
 
 ## 6. Bijwerken en back-up
 
