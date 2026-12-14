@@ -12,7 +12,7 @@ The app presents personal measurements and simple comparisons. It is not a medic
 
 ## Runtime and data flow
 
-- `garmin_sync.py` calls the Garmin Personal API client and stores snapshots in the server's SQLite database.
+- `garmin_sync.py` calls the Garmin Personal API client and stores snapshots in the server's SQLite database. The `--activities-only` mode can page through an explicitly selected historical date range and stores its result as a separate activity snapshot.
 - `garmin_archive_import.py` processes a Garmin Connect ZIP locally and inserts/updates normalized records. Its unique key and SQLite upsert mean a later ZIP can add newer or previously missing history without replacing the whole database.
 - `dashboard.py` reads SQLite data, builds date-filtered dashboard responses, and serves the authenticated FastAPI app.
 - `static/dashboard.html` renders the dashboard and requests data from `/api/dashboard`.
