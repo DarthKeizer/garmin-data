@@ -44,6 +44,25 @@ def parse_number(value: str | None) -> float | None:
         return None
 
 
+def parse_duration(value: str | None) -> float | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    # Garmin exports commonly write time as H:MM:SS or MM:SS.
+    parts = cleaned.split(":")
+    if 2 <= len(parts) <= 3:
+        try:
+            nums = [float(part) for part in parts]
+            if len(nums) == 2:
+                return nums[0] * 60 + nums[1]
+            return nums[0] * 3600 + nums[1] * 60 + nums[2]
+        except ValueError:
+            pass
+    return parse_number(cleaned)
+
+
 def find_columns(headers: list[str]) -> dict[str, str]:
     by_clean = {clean_header(header): header for header in headers}
     result: dict[str, str] = {}
@@ -130,7 +149,7 @@ def import_csv(path: Path, db_path: Path) -> int:
                         values.get("activity_type") or None,
                         values.get("start_time") or None,
                         parse_number(values.get("distance_m")),
-                        parse_number(values.get("duration_s")),
+                        parse_duration(values.get("duration_s")),
                         parse_number(values.get("elevation_gain_m")),
                         raw,
                     ),
@@ -158,11 +177,11 @@ def show_stats(db_path: Path) -> None:
         ).fetchone()
         print(f"Activities: {total[0]}")
         if total[1] is not None:
-            print(f"Distance:   {total[1] / 1000:.2f} km (assuming source values are metres)")
+            print(f"Distance:   {total[1]:.2f} (source units; confirm Garmin export settings)")
         if total[2] is not None:
-            print(f"Duration:   {total[2] / 3600:.2f} hours (assuming source values are seconds)")
+            print(f"Duration:   {total[2] / 3600:.2f} hours")
         if total[3] is not None:
-            print(f"Elevation:  {total[3]:.0f} m (assuming source values are metres)")
+            print(f"Elevation:  {total[3]:.0f} (source units; confirm Garmin export settings)")
         groups = connection.execute(
             """SELECT COALESCE(NULLIF(activity_type, ''), 'Unknown'), COUNT(*)
                FROM activities GROUP BY activity_type ORDER BY COUNT(*) DESC"""
