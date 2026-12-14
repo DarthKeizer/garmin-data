@@ -182,6 +182,18 @@ def show_stats(db_path: Path) -> None:
             print(f"Duration:   {total[2] / 3600:.2f} hours")
         if total[3] is not None:
             print(f"Elevation:  {total[3]:.0f} (source units; confirm Garmin export settings)")
+        tables = {row[0] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )}
+        if "api_snapshots" in tables:
+            snapshots = connection.execute(
+                """SELECT dataset, MAX(fetched_at), start_date, end_date
+                   FROM api_snapshots GROUP BY dataset ORDER BY dataset"""
+            ).fetchall()
+            if snapshots:
+                print("\\nLatest Garmin API data:")
+                for dataset, fetched, start_date, end_date in snapshots:
+                    print(f"  {dataset}: {start_date} to {end_date}, updated {fetched}")
         groups = connection.execute(
             """SELECT COALESCE(NULLIF(activity_type, ''), 'Unknown'), COUNT(*)
                FROM activities GROUP BY activity_type ORDER BY COUNT(*) DESC"""
