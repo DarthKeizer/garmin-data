@@ -18,7 +18,7 @@
   </header>
   <section class="hero"><div><div class="eyebrow">Persoonlijk overzicht</div><h1>Jouw ritme, in beeld.</h1><p>Een rustig overzicht van je training, herstel en dagelijkse gezondheid. Alles draait op je eigen server.</p></div><nav class="range" aria-label="Periode"><button data-days="30">30 dagen</button><button data-days="90">90 dagen</button><button data-days="365">1 jaar</button><button data-days="all" class="active">Alles</button></nav></section>
   <div id="notice" class="notice"></div>
-  <section class="grid kpis" data-layout-block data-layout-id="kpis">
+  <section class="grid kpis" data-layout-block data-layout-id="kpis" data-sort-group="kpi-tiles">
     <article class="card kpi metric-card" role="button" tabindex="0" data-metric="activities"><div class="kpi-label">Activiteiten</div><div class="kpi-value" id="kActivities">—</div><div class="kpi-note">in gekozen periode</div></article>
     <article class="card kpi metric-card" role="button" tabindex="0" data-metric="running_km"><div class="kpi-label">Hardlopen</div><div class="kpi-value" id="kRun">—<span class="kpi-unit">km</span></div><div class="kpi-note">afstand in periode</div></article>
     <article class="card kpi metric-card" role="button" tabindex="0" data-metric="training_hours"><div class="kpi-label">Training</div><div class="kpi-value" id="kTraining">—<span class="kpi-unit">uur</span></div><div class="kpi-note">totale activiteitstijd</div></article>
@@ -199,6 +199,71 @@ function renderWeek(activities) {
 function localDay(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function setGoal(delta){const next=Math.max(1,Math.min(7,Number(localStorage.getItem('garmin-week-goal')||3)+delta));localStorage.setItem('garmin-week-goal',String(next));$('goalValue').textContent=next;load()}
 $('goalMinus').onclick=()=>setGoal(-1);$('goalPlus').onclick=()=>setGoal(1);
+let layoutEditing=false,draggedItem=null,draggedKind=null,draggedContainer=null,suppressMetricClick=false;
+function safeOrder(key){try{const value=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(value)?value:[]}catch{return []}}
+function applySavedBlockOrder(){
+ const shell=document.querySelector('.shell'),blocks=[...shell.querySelectorAll(':scope > [data-layout-block]')],order=safeOrder('garmin-layout-order');
+ if(!order.length||!blocks.length)return;
+ const byId=new Map(blocks.map(block=>[block.dataset.layoutId,block]));
+ const sorted=[...order.map(id=>byId.get(id)).filter(Boolean),...blocks.filter(block=>!order.includes(block.dataset.layoutId))];
+ const modal=$('metricModal');blocks.forEach(block=>block.remove());sorted.forEach(block=>shell.insertBefore(block,modal));
+}
+function applySavedMetricOrder(container){
+ if(!container)return;
+ const group=container.dataset.sortGroup;if(!group)return;
+ const items=[...container.querySelectorAll(':scope > .metric-card')],order=safeOrder(`garmin-metric-order-${group}`);
+ if(!order.length||!items.length)return;
+ const byId=new Map(items.map(item=>[item.dataset.metric,item]));
+ const sorted=[...order.map(id=>byId.get(id)).filter(Boolean),...items.filter(item=>!order.includes(item.dataset.metric))];
+ items.forEach(item=>item.remove());sorted.forEach(item=>container.appendChild(item));
+}
+function updateEditMode(enabled){
+ layoutEditing=enabled;
+ document.body.classList.toggle('layout-editing',enabled);
+ document.querySelectorAll('[data-layout-block],.metric-card').forEach(item=>item.draggable=enabled);
+ $('layoutToggle').setAttribute('aria-pressed',String(enabled));
+ $('layoutToggle').textContent=enabled?'Klaar':'Indeling aanpassen';
+ $('layoutHint').classList.toggle('hidden',!enabled);
+}
+applySavedBlockOrder();
+applySavedMetricOrder(document.querySelector('[data-sort-group="kpi-tiles"]'));
+applySavedMetricOrder(document.querySelector('[data-sort-group="balance-metrics"]'));
+$('layoutToggle').onclick=()=>updateEditMode(!layoutEditing);
+document.addEventListener('dragstart',event=>{
+ if(!layoutEditing)return;
+ const metric=event.target.closest('.metric-card'),block=event.target.closest('[data-layout-block]');
+ draggedItem=metric||block;
+ if(!draggedItem)return;
+ draggedKind=metric?'metric':'block';
+ draggedContainer=draggedItem.parentElement;
+ event.dataTransfer.effectAllowed='move';
+ event.dataTransfer.setData('text/plain',draggedItem.dataset.metric||draggedItem.dataset.layoutId||'dashboard-block');
+ requestAnimationFrame(()=>draggedItem?.classList.add('dragging'));
+});
+document.addEventListener('dragover',event=>{
+ if(!layoutEditing||!draggedItem)return;
+ const target=draggedKind==='metric'?event.target.closest('.metric-card'):event.target.closest('[data-layout-block]');
+ if(!target||target===draggedItem||target.parentElement!==draggedContainer)return;
+ event.preventDefault();event.dataTransfer.dropEffect='move';
+ const rect=target.getBoundingClientRect();
+ const horizontal=Math.abs(event.clientX-(rect.left+rect.width/2))>Math.abs(event.clientY-(rect.top+rect.height/2));
+ const after=horizontal?event.clientX>rect.left+rect.width/2:event.clientY>rect.top+rect.height/2;
+ draggedContainer.insertBefore(draggedItem,after?target.nextSibling:target);
+});
+document.addEventListener('dragend',()=>{
+ if(!draggedItem)return;
+ draggedItem.classList.remove('dragging');
+ if(draggedKind==='metric'){
+  const group=draggedContainer.dataset.sortGroup;
+  if(group)localStorage.setItem(`garmin-metric-order-${group}`,JSON.stringify([...draggedContainer.querySelectorAll(':scope > .metric-card')].map(item=>item.dataset.metric)));
+ }else{
+  const shell=document.querySelector('.shell');
+  localStorage.setItem('garmin-layout-order',JSON.stringify([...shell.querySelectorAll(':scope > [data-layout-block]')].map(item=>item.dataset.layoutId)));
+ }
+ suppressMetricClick=true;setTimeout(()=>suppressMetricClick=false,250);
+ draggedItem=null;draggedKind=null;draggedContainer=null;
+});
+
 const activityToggle=$('toggleActivities'),activityContent=$('activityContent');
 const activityCollapsed=localStorage.getItem('garmin-activities-collapsed')==='true';
 activityContent.classList.toggle('hidden',activityCollapsed);
@@ -275,8 +340,8 @@ function renderMetricDetail(metric,data,days){
 $('metricClose').onclick=()=>$('metricModal').classList.add('hidden');
 $('metricModal').addEventListener('click',event=>{if(event.target.matches('[data-modal-close]'))$('metricModal').classList.add('hidden')});
 $('detailPeriods').addEventListener('click',event=>{const button=event.target.closest('[data-detail-days]');if(!button)return;openMetric($('metricModal').dataset.metric,button.dataset.detailDays)});
-document.addEventListener('click',event=>{const card=event.target.closest('.metric-card');if(card)openMetric(card.dataset.metric)});
-document.addEventListener('keydown',event=>{if(event.key==='Escape')$('metricModal').classList.add('hidden');if((event.key==='Enter'||event.key===' ')&&event.target.matches('.metric-card')){event.preventDefault();openMetric(event.target.dataset.metric)}});
+document.addEventListener('click',event=>{const card=event.target.closest('.metric-card');if(card&&!layoutEditing&&!suppressMetricClick)openMetric(card.dataset.metric)});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')$('metricModal').classList.add('hidden');if((event.key==='Enter'||event.key===' ')&&event.target.matches('.metric-card')&&!layoutEditing){event.preventDefault();openMetric(event.target.dataset.metric)}});
 
 $('fileInput').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;showNotice(`ZIP wordt veilig naar je server gestuurd: ${file.name}`);const form=new FormData();form.append('file',file);try{const r=await fetch('/api/import',{method:'POST',body:form});if(!r.ok){const err=await r.json();throw Error(err.detail||'Importeren is niet gelukt.')}const job=await r.json();showNotice('Import gestart. Dit kan enkele minuten duren. Laat deze pagina open.');const timer=setInterval(async()=>{try{const sr=await fetch(`/api/import/${job.id}`,{cache:'no-store'}),state=await sr.json();if(state.progress)showNotice(`Bezig met importeren · ${fmt(state.progress.entries)} bestanden bekeken · ${fmt(state.progress.json_records)} records verwerkt.`);if(state.status==='completed'){clearInterval(timer);showNotice(`Import klaar · ${fmt(state.result.json_records)} samenvattingsrecords · ${fmt(state.result.fit_files)} FIT-bestanden verwerkt.`, 'success');await load()}else if(state.status==='failed'){clearInterval(timer);showNotice(state.error||'Import is mislukt.','error')}}catch{clearInterval(timer);showNotice('Verbinding met de import is verbroken. Vernieuw de pagina om de status te zien.','error')}},2200)}catch(err){showNotice(err.message,'error')}finally{e.target.value=''}});
 load();
