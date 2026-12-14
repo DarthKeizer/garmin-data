@@ -164,7 +164,7 @@ function renderActivityGuidance(info){
   const title=intensity?`${weekText}, week vanaf ${labelDate}: ${valueText} min matig-equivalent`:`${weekText}, week vanaf ${labelDate}: ${valueText} min activiteitstijd`;
   return `<rect x="${x}" y="${y}" width="${bar}" height="${Math.max(0,bh)}" rx="4" fill="${intensity&&value>=goal?'#49c996':'#55786d'}"><title>${title}</title></rect><text x="${x+bar/2}" y="${Math.max(12,y-5)}" text-anchor="middle">${valueText}</text><text x="${x+bar/2}" y="${h-25}" text-anchor="middle">${weekText}</text><text x="${x+bar/2}" y="${h-8}" text-anchor="middle">${labelDate}</text>`;
  }).join('');
- const targetLine=intensity?`<line x1="${p.l}" y1="${targetY}" x2="${w-p.r}" y2="${targetY}" stroke="#f0bb70" stroke-dasharray="5 5"/><text x="${w-p.r}" y="${Math.max(12,targetY-5)}" text-anchor="end">richtlijn ${fmt(goal)} min`:'';
+ const targetLine=intensity?`<line x1="${p.l}" y1="${targetY}" x2="${w-p.r}" y2="${targetY}" stroke="#f0bb70" stroke-dasharray="5 5"/><text x="${w-p.r}" y="${Math.max(12,targetY-5)}" text-anchor="end">richtlijn ${fmt(goal)} min</text>`:'';
  chart.innerHTML=`<div class="sub">Minuten per week${intensity?' · matig-equivalent':''}</div><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${ticks.join('')}${targetLine}${bars}</svg>`;
  rows.innerHTML=weeks.slice().reverse().map(week=>intensity
   ?`<tr><td>${esc(week.week_start)}</td><td>${fmt(week.moderate_minutes)} min</td><td>${fmt(week.vigorous_minutes)} min</td><td>${fmt(week.equivalent_moderate_minutes)} min</td><td>${fmt(week.intensity_days)}</td></tr>`
