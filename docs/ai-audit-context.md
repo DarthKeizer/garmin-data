@@ -23,7 +23,9 @@ The normal API sync currently fetches eight dataset groups; it does not mean eve
 ## Features currently in the project
 
 - Period filters for 30 days, 90 days, 1 year, and all stored history. The overview defaults to all stored history.
-- Metric tiles open date-level charts and tables. Detail periods can be changed without leaving the dashboard. Activity count, running distance, and training duration are totals; sleep and HRV cards are averages of available measurement days; remaining tiles generally show the latest measurement in the chosen range.
+- Metric tiles open date-level charts and tables. Detail periods can be changed without leaving the dashboard.
+- The dashboard layout editor enables drag-and-drop ordering of major sections and metric tiles, persisted in browser localStorage.
+- Weekly activity guidance falls back to actual activity duration when intensity minutes are absent; it must not label activity duration as moderate/vigorous intensity. Activity count, running distance, and training duration are totals; sleep and HRV cards are averages of available measurement days; remaining tiles generally show the latest measurement in the chosen range.
 - Activity, running distance, training duration, sleep, HRV, Body Battery, and recovery summaries.
 - Sleep duration formatted in hours and minutes. Use Garmin's total sleep seconds when the export/API provides them; otherwise fall back to the sum of deep, light, and REM sleep seconds. Sleep stage cards remain separate.
 - Sleep and HRV averages use the selected period and expose the sample counts.
