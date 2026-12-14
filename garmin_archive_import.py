@@ -68,7 +68,8 @@ FIELDS: dict[str, set[str]] = {
     "health_status": {"calendarDate", "metrics", "outliersCount"},
     "sleep": {
         "calendarDate", "sleepStartTimestampGMT", "sleepEndTimestampGMT", "deepSleepSeconds",
-        "lightSleepSeconds", "remSleepSeconds", "awakeSleepSeconds", "unmeasurableSeconds",
+        "lightSleepSeconds", "remSleepSeconds", "sleepTimeSeconds", "totalSleepSeconds", "sleepingSeconds",
+        "awakeSleepSeconds", "unmeasurableSeconds",
         "averageRespiration", "lowestRespiration", "highestRespiration", "avgSleepStress",
         "awakeCount", "restlessMomentCount", "sleepScores", "sleepNeedDTO", "sleepAlignmentDto",
     },
