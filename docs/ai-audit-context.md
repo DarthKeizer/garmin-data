@@ -22,7 +22,8 @@ The normal API sync currently fetches eight dataset groups; it does not mean eve
 
 ## Features currently in the project
 
-- Period filters for 30 days, 90 days, 1 year, and all stored history.
+- Period filters for 30 days, 90 days, 1 year, and all stored history. The overview defaults to all stored history.
+- Metric tiles open date-level charts and tables. Detail periods can be changed without leaving the dashboard. Activity count, running distance, and training duration are totals; sleep and HRV cards are averages of available measurement days; remaining tiles generally show the latest measurement in the chosen range.
 - Activity, running distance, training duration, sleep, HRV, Body Battery, and recovery summaries.
 - Sleep duration formatted in hours and minutes.
 - Sleep and HRV averages use the selected period and expose the sample counts.
