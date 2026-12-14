@@ -11,8 +11,8 @@ A private, local-first project for importing Garmin Connect activity exports and
 
 ## Requirements
 
-- Python 3.10 or newer
-- No third-party packages
+- Python 3.12 or newer for Garmin API sync
+- The packages in `requirements.txt`
 
 ## Import an export
 
@@ -25,10 +25,40 @@ python3 garmin_local.py stats
 
 The first command creates `data/garmin.sqlite3` locally. Keep exports and the database out of Git. See `.gitignore`.
 
+## Connect to Garmin Personal API
+
+The API sync uses Garmin's Personal API and Garmin's Python client. It exchanges your long-lived Personal API key for a short-lived access token automatically. Garmin says these access tokens last up to 24 hours; the personal key lasts for the expiry period you selected (up to one year).
+
+On your Linux server, create a private key file outside this repository. The Garmin client reads `~/.config/garmin/connect-personal-api-key` by default:
+
+```sh
+mkdir -p ~/.config/garmin
+nano ~/.config/garmin/connect-personal-api-key
+chmod 600 ~/.config/garmin/connect-personal-api-key
+```
+
+Paste the key into that file on the server only. Do not paste it into chat, GitHub, a command line, or this repository. Install the dependency and sync the most recent 30 days:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python garmin_sync.py
+```
+
+Choose a different date range when needed:
+
+```sh
+python garmin_sync.py --start-date 2025-01-01 --end-date 2025-12-31
+```
+
+Each sync stores activities, daily summaries, sleep, steps, HRV, stress, Body Battery, and VO2 Max API responses in the local SQLite database. Re-running the same date range updates those saved responses. Garmin/API changes can affect availability; use `python garmin_sync.py --help` for options. Refresh or replace the Personal API key on Garmin Connect when it nears expiry.
+
 ## Where the data lives
 
 - `data/inbox/`: incoming exports (ignored by Git)
-- `data/garmin.sqlite3`: local imported data (ignored by Git)
+- `data/garmin.sqlite3`: local imported data and API snapshots (ignored by Git)
+- `~/.config/garmin/connect-personal-api-key`: API key on the server, outside the project
 
 Back up this data securely on your own server. Do not put Garmin exports, database files, credentials, or access tokens in GitHub.
 
